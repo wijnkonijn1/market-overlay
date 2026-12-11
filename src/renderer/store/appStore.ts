@@ -20,6 +20,8 @@ import {
   shiftWatchlist,
   reorderTicker as reorderTickerOp,
   transferTicker,
+  validActiveId,
+  isAllView,
 } from '../../shared/watchlistOps';
 import type { QuotePartialUpdate, CryptoStreamStatus, ProviderStatus, UpdateStatus } from '../../shared/ipc';
 import type { WatchlistSort, AlertCondition } from '../../shared/types';
@@ -39,6 +41,13 @@ interface AppStore {
   refreshing: boolean;
   dataUnavailable: boolean;
   selectedSymbol: string | null;
+  /** List the selected ticker belongs to (matters in the All tab). */
+  selectedListId: string | null;
+  /** True while the All tab is shown. */
+  isAllView: () => boolean;
+  /** List that row actions apply to: the given one, else the active list. */
+  listIdFor: (listId?: string | null) => string;
+  toggleGroupCollapsed: (listId: string) => void;
   panel: PanelView;
   searchQuery: string;
   searchResults: SearchResult[];
@@ -59,21 +68,21 @@ interface AppStore {
   moveWatchlist: (id: string, dir: -1 | 1) => void;
   setActiveWatchlist: (id: string) => void;
   /** Reorder a ticker inside the active list. */
-  reorderTicker: (from: number, to: number) => void;
+  reorderTicker: (from: number, to: number, listId?: string) => void;
   /** Copy or move a ticker from the active list to another list. */
-  transferTicker: (symbol: string, toId: string, mode: 'copy' | 'move') => void;
+  transferTicker: (symbol: string, toId: string, mode: 'copy' | 'move', fromId?: string) => void;
   /** Adds to `listId`, or to the active list when omitted. */
   addTicker: (ticker: TickerItem, listId?: string) => void;
-  removeTicker: (symbol: string) => void;
+  removeTicker: (symbol: string, listId?: string) => void;
   /** Per-ticker price decimals (0–8) in the active watchlist; undefined = automatic. */
-  setTickerDecimals: (symbol: string, decimals: number | undefined) => void;
+  setTickerDecimals: (symbol: string, decimals: number | undefined, listId?: string) => void;
   updateSettings: (partial: Partial<AppSettings>) => void;
   setQuotes: (quotes: Quote[], opts?: { unavailable?: boolean }) => void;
   applyQuotePartial: (update: QuotePartialUpdate) => void;
   setSparkline: (data: SparklineData) => void;
   setRefreshing: (v: boolean) => void;
   setPanel: (panel: PanelView) => void;
-  setSelectedSymbol: (symbol: string | null) => void;
+  setSelectedSymbol: (symbol: string | null, listId?: string | null) => void;
   setSearchQuery: (q: string) => void;
   setSearchResults: (r: SearchResult[]) => void;
   setSearching: (v: boolean) => void;
@@ -94,7 +103,7 @@ interface AppStore {
   removeAlert: (id: string) => void;
   setAlerts: (alerts: Alert[]) => void;
   /** Position of a ticker in the active list; undefined clears the field. */
-  setTickerPosition: (symbol: string, quantity: number | undefined, costPrice: number | undefined) => void;
+  setTickerPosition: (symbol: string, quantity: number | undefined, costPrice: number | undefined, listId?: string) => void;
   setWatchlistSort: (id: string, sort: WatchlistSort) => void;
 }
 
@@ -124,6 +133,15 @@ export const useAppStore = create<AppStore>((set, get) => ({
   refreshing: false,
   dataUnavailable: false,
   selectedSymbol: null,
+  selectedListId: null,
+  isAllView: () => isAllView(get().activeWatchlistId),
+  listIdFor: (listId) => listId ?? get().activeWatchlistId,
+  toggleGroupCollapsed: (listId) => {
+    const cur = get().settings.collapsedGroups ?? [];
+    get().updateSettings({
+      collapsedGroups: cur.includes(listId) ? cur.filter((x) => x !== listId) : [...cur, listId],
+    });
+  },
   panel: 'none',
   searchQuery: '',
   searchResults: [],
@@ -158,13 +176,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
     void get().persist();
   },
 
-  setTickerPosition: (symbol, quantity, costPrice) => {
+  setTickerPosition: (symbol, quantity, costPrice, listId) => {
+    const target = get().listIdFor(listId);
     const clean = (v: number | undefined) => (v != null && Number.isFinite(v) && v !== 0 ? v : undefined);
     const q = clean(quantity);
     const c = q === undefined ? undefined : clean(costPrice);
     set((s) => ({
       watchlists: s.watchlists.map((w) =>
-        w.id !== s.activeWatchlistId
+        w.id !== target
           ? w
           : {
               ...w,
@@ -190,9 +209,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
       hydrated: true,
       watchlists,
       // A stale id (list deleted elsewhere / bad import) falls back to the first list.
-      activeWatchlistId: watchlists.some((w) => w.id === state.activeWatchlistId)
-        ? state.activeWatchlistId
-        : watchlists[0].id,
+      activeWatchlistId: validActiveId(
+        watchlists,
+        state.activeWatchlistId,
+        { ...DEFAULT_SETTINGS, ...(state.settings || {}) }.showAllTab
+      ),
       settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
       alerts: state.alerts || [],
       quotes: state.quoteCache || {},
@@ -247,15 +268,20 @@ export const useAppStore = create<AppStore>((set, get) => ({
     void get().persist();
   },
 
-  reorderTicker: (from, to) => {
-    set((s) => ({ watchlists: reorderTickerOp(s.watchlists, s.activeWatchlistId, from, to) }));
+  reorderTicker: (from, to, listId) => {
+    const target = get().listIdFor(listId);
+    set((s) => ({ watchlists: reorderTickerOp(s.watchlists, target, from, to) }));
     void get().persist();
   },
 
-  transferTicker: (symbol, toId, mode) => {
+  transferTicker: (symbol, toId, mode, fromId) => {
+    const from = get().listIdFor(fromId);
     set((s) => ({
-      watchlists: transferTicker(s.watchlists, s.activeWatchlistId, toId, symbol, mode),
-      selectedSymbol: mode === 'move' && s.selectedSymbol === symbol ? null : s.selectedSymbol,
+      watchlists: transferTicker(s.watchlists, from, toId, symbol, mode),
+      selectedSymbol:
+        mode === 'move' && s.selectedSymbol === symbol && (s.selectedListId ?? s.activeWatchlistId) === from
+          ? null
+          : s.selectedSymbol,
     }));
     void get().persist();
   },
@@ -274,7 +300,9 @@ export const useAppStore = create<AppStore>((set, get) => ({
     };
     set((s) => ({
       watchlists: s.watchlists.map((w) => {
-        if (w.id !== (listId ?? s.activeWatchlistId)) return w;
+        // In the All tab there is no single active list: add to the first one.
+        const target = listId ?? (isAllView(s.activeWatchlistId) ? s.watchlists[0]?.id : s.activeWatchlistId);
+        if (w.id !== target) return w;
         if (w.tickers.some((t) => t.symbol === item.symbol)) return w;
         return { ...w, tickers: [...w.tickers, item] };
       }),
@@ -282,11 +310,12 @@ export const useAppStore = create<AppStore>((set, get) => ({
     void get().persist();
   },
 
-  setTickerDecimals: (symbol, decimals) => {
+  setTickerDecimals: (symbol, decimals, listId) => {
+    const target = get().listIdFor(listId);
     const d = sanitizeDecimals(decimals);
     set((s) => ({
       watchlists: s.watchlists.map((w) => {
-        if (w.id !== s.activeWatchlistId) return w;
+        if (w.id !== target) return w;
         return {
           ...w,
           tickers: w.tickers.map((t) => {
@@ -300,10 +329,11 @@ export const useAppStore = create<AppStore>((set, get) => ({
     void get().persist();
   },
 
-  removeTicker: (symbol) => {
+  removeTicker: (symbol, listId) => {
+    const target = get().listIdFor(listId);
     set((s) => ({
       watchlists: s.watchlists.map((w) =>
-        w.id === s.activeWatchlistId
+        w.id === target
           ? { ...w, tickers: w.tickers.filter((t) => t.symbol !== symbol) }
           : w
       ),
@@ -397,9 +427,10 @@ export const useAppStore = create<AppStore>((set, get) => ({
   },
   setRefreshing: (v) => set({ refreshing: v }),
   setPanel: (panel) => set({ panel }),
-  setSelectedSymbol: (symbol) =>
+  setSelectedSymbol: (symbol, listId) =>
     set({
       selectedSymbol: symbol,
+      selectedListId: symbol ? listId ?? null : null,
       panel: symbol ? 'detail' : get().panel === 'detail' ? 'none' : get().panel,
     }),
   setSearchQuery: (q) => set({ searchQuery: q }),

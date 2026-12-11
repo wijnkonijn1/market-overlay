@@ -167,6 +167,10 @@ export interface AppSettings {
   smartRefresh: boolean;
   /** Check GitHub releases for updates at start-up (installed version only). */
   autoUpdate: boolean;
+  /** Show the "All" tab (every list, grouped per list). */
+  showAllTab: boolean;
+  /** List ids collapsed in the All tab. */
+  collapsedGroups: string[];
 }
 
 export interface PersistedState {
@@ -204,6 +208,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   finnhubApiKey: '',
   smartRefresh: true,
   autoUpdate: true,
+  showAllTab: true,
+  collapsedGroups: [],
 };
 
 export const DEFAULT_WINDOW: WindowState = {

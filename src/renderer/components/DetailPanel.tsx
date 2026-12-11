@@ -17,7 +17,12 @@ const parseNum = (s: string): number | undefined => {
 export function DetailPanel() {
   const symbol = useAppStore((s) => s.selectedSymbol)!;
   const setPanel = useAppStore((s) => s.setPanel);
-  const active = useAppStore((s) => s.activeWatchlist());
+  const watchlists = useAppStore((s) => s.watchlists);
+  const activeId = useAppStore((s) => s.activeWatchlistId);
+  const selectedListId = useAppStore((s) => s.selectedListId);
+  // In the All tab the ticker belongs to the list it was clicked in.
+  const listId = selectedListId ?? activeId;
+  const list = watchlists.find((w) => w.id === listId);
   const quotes = useAppStore((s) => s.quotes);
   const settings = useAppStore((s) => s.settings);
   const sparklines = useAppStore((s) => s.sparklines);
@@ -27,7 +32,7 @@ export function DetailPanel() {
   const setTickerPosition = useAppStore((s) => s.setTickerPosition);
   const openAlerts = useAppStore((s) => s.openAlerts);
 
-  const t = active?.tickers.find((x) => x.symbol === symbol);
+  const t = list?.tickers.find((x) => x.symbol === symbol);
   const q = quotes[symbol];
   const [qty, setQty] = useState(t?.quantity != null ? String(t.quantity) : '');
   const [cost, setCost] = useState(t?.costPrice != null ? String(t.costPrice) : '');
@@ -46,7 +51,11 @@ export function DetailPanel() {
   return (
     <div className="side-panel detail-panel">
       <div className="panel-header">
-        <h3>{t?.displaySymbol ?? symbol}{q?.name ? <span className="muted"> · {q.name}</span> : null}</h3>
+        <h3>
+          {t?.displaySymbol ?? symbol}
+          {q?.name ? <span className="muted"> · {q.name}</span> : null}
+          {list && watchlists.length > 1 ? <span className="badge" title="List">{list.name}</span> : null}
+        </h3>
         <button type="button" className="icon-btn" onClick={() => setPanel('none')}>×</button>
       </div>
 
@@ -107,7 +116,7 @@ export function DetailPanel() {
               type="button"
               className="btn"
               disabled={!dirty}
-              onClick={() => setTickerPosition(symbol, parseNum(qty), parseNum(cost))}
+              onClick={() => setTickerPosition(symbol, parseNum(qty), parseNum(cost), listId)}
             >
               Save
             </button>
@@ -154,7 +163,7 @@ export function DetailPanel() {
             <select
               aria-label="Price decimals"
               value={t.decimals === undefined ? 'auto' : String(t.decimals)}
-              onChange={(e) => setTickerDecimals(t.symbol, e.target.value === 'auto' ? undefined : Number(e.target.value))}
+              onChange={(e) => setTickerDecimals(t.symbol, e.target.value === 'auto' ? undefined : Number(e.target.value), listId)}
             >
               <option value="auto">Auto ({autoDecimalsLabel(t.symbol, t.type, q?.price ?? 0)})</option>
               {DECIMAL_CHOICES.map((d) => (

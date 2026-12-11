@@ -95,3 +95,31 @@ describe('transferTicker', () => {
     expect(transferTicker(l, 'a', 'b', 'TSLA', 'move')).toBe(l);
   });
 });
+
+import { ALL_LISTS_ID, listsForView, symbolsForView, validActiveId } from '../src/shared/watchlistOps';
+
+describe('All tab (v1.5.0)', () => {
+  it('shows every list in the All view, one list otherwise', () => {
+    expect(listsForView(lists(), ALL_LISTS_ID).map((w) => w.id)).toEqual(['a', 'b', 'c']);
+    expect(listsForView(lists(), 'b').map((w) => w.id)).toEqual(['b']);
+    expect(listsForView(lists(), 'nope')).toEqual([]);
+  });
+  it('fetches each symbol once, even when it is in several lists', () => {
+    const l = transferTicker(lists(), 'a', 'b', 'AAPL', 'copy');
+    expect(symbolsForView(l, ALL_LISTS_ID)).toEqual(['AAPL', 'NVDA', 'MSFT', 'ASML.AS']);
+  });
+  it('keeps All active after deleting a list', () => {
+    expect(deleteWatchlist(lists(), ALL_LISTS_ID, 'b').activeWatchlistId).toBe(ALL_LISTS_ID);
+  });
+  it('validates the stored active id', () => {
+    expect(validActiveId(lists(), ALL_LISTS_ID, true)).toBe(ALL_LISTS_ID);
+    expect(validActiveId(lists(), ALL_LISTS_ID, false)).toBe('a'); // tab switched off
+    expect(validActiveId(lists(), 'gone', true)).toBe('a');
+    expect(validActiveId(lists(), 'c', true)).toBe('c');
+  });
+  it('Ctrl+Tab cycles through All first when it is enabled', () => {
+    expect(adjacentWatchlistId(lists(), ALL_LISTS_ID, 1, true)).toBe('a');
+    expect(adjacentWatchlistId(lists(), 'a', -1, true)).toBe(ALL_LISTS_ID);
+    expect(adjacentWatchlistId(lists(), 'a', -1, false)).toBe('c');
+  });
+});

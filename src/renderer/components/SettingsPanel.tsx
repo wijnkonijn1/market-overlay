@@ -11,7 +11,7 @@ import {
 import { refreshLabel } from '../utils/format';
 import { DataSourceSettings } from './DataSourceSettings';
 import { scheduleRefresh, refreshQuotes } from '../services/marketService';
-import { MAX_WATCHLIST_NAME } from '../../shared/watchlistOps';
+import { MAX_WATCHLIST_NAME, isAllView } from '../../shared/watchlistOps';
 
 const REFRESH_OPTIONS: RefreshInterval[] = [5, 10, 30, 60, 300, 900, 0];
 const DOCK_OPTIONS: { value: DockPosition; label: string }[] = [
@@ -296,6 +296,24 @@ export function SettingsPanel() {
           </div>
         ))}
       </div>
+      <label className="setting row">
+        <span>Show “All” tab (every list, grouped)</span>
+        <input
+          type="checkbox"
+          checked={settings.showAllTab}
+          onChange={(e) => {
+            update({ showAllTab: e.target.checked });
+            if (!e.target.checked && isAllView(activeWatchlistId) && watchlists[0]) {
+              setActiveWatchlist(watchlists[0].id);
+              void refreshQuotes(true);
+            }
+          }}
+        />
+      </label>
+      <p className="hint">
+        All tab: click a list header to collapse it, double-click to open the list; drop a row on another list’s header
+        to move it there. Ctrl+0 opens All.
+      </p>
       <p className="hint">
         Tabs: double-click to rename, right-click for more. Drag a ticker onto a tab to move it (Ctrl = copy).
         Ctrl+1…9 or Ctrl+Tab switches lists.

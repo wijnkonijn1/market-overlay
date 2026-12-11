@@ -24,6 +24,7 @@ import type {
 import { DECIMAL_CHOICES } from '../shared/priceFormat';
 import type { PersistedState, Timeframe, DockPosition, DataProvider, WatchlistSort } from '../shared/types';
 import { SORT_LABELS } from '../shared/positions';
+import { symbolsForView, ALL_LISTS_ID } from '../shared/watchlistOps';
 import * as persist from './store';
 import { marketDataService } from './market/ProviderRouter';
 import {
@@ -81,8 +82,8 @@ export function syncCryptoStreamFromState(): void {
     send(IPC.EVENT_CRYPTO_STREAM_STATUS, status);
     return;
   }
-  const wl = state.watchlists.find((w) => w.id === state.activeWatchlistId);
-  const symbols = (wl?.tickers ?? []).map((t) => t.symbol).filter(isCryptoSymbol);
+  // Crypto of the visible list, or of every list in the All tab.
+  const symbols = symbolsForView(state.watchlists, state.activeWatchlistId).filter(isCryptoSymbol);
   cryptoStream.setSymbols(symbols);
 }
 
@@ -356,7 +357,7 @@ export function registerIpcHandlers(): void {
       imported,
       mode === 'replace' ? 'replace' : 'merge'
     );
-    const activeWatchlistId = watchlists.some((w) => w.id === state.activeWatchlistId)
+    const activeWatchlistId = state.activeWatchlistId === ALL_LISTS_ID || watchlists.some((w) => w.id === state.activeWatchlistId)
       ? state.activeWatchlistId
       : watchlists[0].id;
     persist.setAll({ ...state, watchlists, activeWatchlistId });

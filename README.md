@@ -1,4 +1,4 @@
-# Market Overlay v1.4.0
+# Market Overlay v1.5.0
 
 Desktop always-on-top market data overlay for stocks, ETFs, indices, and crypto.
 
@@ -39,6 +39,7 @@ npm run dist:win       # → release/ NSIS Setup + Portable (verifies ffmpeg.dll
 9. **Exchange holidays & early closes** (NYSE/Nasdaq, Euronext, Xetra, LSE; Tokyo/HK year-end)
 10. **Smart refresh**: every 5 min while all markets are closed, normal speed from the next session
 11. **Auto-update** from GitHub releases (installed Setup version)
+12. **All tab** (v1.5): every list on one tab, grouped per list with collapsible headers and totals
 
 ## Releases
 Publishing a GitHub release runs `.github/workflows/release.yml`: tests, Windows build, and uploads
@@ -70,6 +71,7 @@ Dock thickness (Settings slider or drag the inner edge) is 140–720px. Default 
 | Ctrl+, | Settings |
 | Esc | Close popup |
 | Ctrl+Shift+K | Global show + add |
+| Ctrl+0 | All tab (every list, grouped) |
 | Ctrl+1…9 | Open watchlist 1…9 |
 | Ctrl+Tab / Ctrl+Shift+Tab | Next / previous watchlist |
 

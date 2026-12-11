@@ -3,6 +3,7 @@ import { useAppStore } from '../store/appStore';
 import type { SearchResult } from '../../shared/types';
 import { displaySymbol } from '../../shared/cryptoMap';
 import { refreshQuotes } from '../services/marketService';
+import { isAllView } from '../../shared/watchlistOps';
 
 export function AddTickerModal() {
   const setPanel = useAppStore((s) => s.setPanel);
@@ -10,7 +11,8 @@ export function AddTickerModal() {
   const watchlists = useAppStore((s) => s.watchlists);
   const activeId = useAppStore((s) => s.activeWatchlistId);
   const setActive = useAppStore((s) => s.setActiveWatchlist);
-  const [targetId, setTargetId] = useState(activeId);
+  // In the All tab there's no single list: default to the first one.
+  const [targetId, setTargetId] = useState(isAllView(activeId) ? watchlists[0]?.id ?? activeId : activeId);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -35,8 +37,8 @@ export function AddTickerModal() {
       type: r.type,
       exchange: r.exchange,
     }, targetId);
-    // Show the list the ticker went into.
-    if (targetId !== activeId) setActive(targetId);
+    // Show the list the ticker went into (the All tab already shows every list).
+    if (targetId !== activeId && !isAllView(activeId)) setActive(targetId);
     setPanel('none');
     void refreshQuotes(true);
   };
@@ -54,7 +56,7 @@ export function AddTickerModal() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        {watchlists.length > 1 && (
+        {(watchlists.length > 1 || isAllView(activeId)) && (
           <label className="setting row add-target">
             <span>Add to</span>
             <select aria-label="Target watchlist" value={targetId} onChange={(e) => setTargetId(e.target.value)}>

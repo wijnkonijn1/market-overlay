@@ -2,6 +2,7 @@ import { getUpdateStatus, installUpdate } from './updater';
 import { Tray, Menu, nativeImage, BrowserWindow, app } from 'electron';
 import path from 'path';
 import { IPC } from '../shared/ipc';
+import { ALL_LISTS_ID } from '../shared/watchlistOps';
 import { getAll } from './store';
 
 let tray: Tray | null = null;
@@ -43,6 +44,19 @@ export function createTray(getMainWindow: () => BrowserWindow | null, dock?: Tra
 
   const rebuild = () => {
     const state = getAll();
+    const all = state.settings.showAllTab !== false
+      ? [
+          {
+            label: 'All' + (state.activeWatchlistId === ALL_LISTS_ID ? ' ✓' : ''),
+            click: () => {
+              const win = getMainWindow();
+              win?.webContents.send(IPC.EVENT_TRAY_ACTION, { type: 'watchlist', id: ALL_LISTS_ID } as const);
+              win?.show();
+            },
+          },
+          { type: 'separator' as const },
+        ]
+      : [];
     const items = state.watchlists.map((wl) => ({
       label: wl.name + (wl.id === state.activeWatchlistId ? ' ✓' : ''),
       click: () => {
@@ -62,7 +76,7 @@ export function createTray(getMainWindow: () => BrowserWindow | null, dock?: Tra
         },
         {
           label: 'Watchlists',
-          submenu: items.length ? items : [{ label: '(none)', enabled: false }],
+          submenu: items.length ? [...all, ...items] : [{ label: '(none)', enabled: false }],
         },
         ...(getUpdateStatus().state === 'ready'
           ? [

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.5.0 — 2026-12-11
+
+### New
+- **"All" tab**: every stock, ETF and crypto from all watchlists on one tab, grouped per watchlist. It's the first tab; **Ctrl+0** opens it, and so does the tray (Watchlists → All).
+  - **Each list has a header** with its name, number of tickers, average day change and, if you entered positions, the value and today's P/L.
+  - **Click a header** to collapse or expand that list (remembered). **Double-click** opens the list in its own tab. **Collapse all / Expand all** is in the summary bar.
+  - **Each list keeps its own sort order.** A ticker that is in several lists appears under each of them, but is fetched only once.
+  - **Rows work as usual and always act on the list they belong to:** detail/position, alerts, decimals, move/copy, remove. The detail view shows which list it is.
+  - **Dragging:** drag a row within its list to reorder it (manual sort), onto a row or header of another list to move it there, and hold **Ctrl** to copy.
+  - **The summary bar** shows the totals of all lists together. Up/down and the average count every ticker once.
+  - **Ctrl+K** adds to the first list by default; you can pick another list.
+  - Charts, alerts and the crypto stream cover every list while the All tab is open.
+  - **Settings → Watchlists → Show "All" tab** turns the tab off.
+
 ## 1.4.0 — 2026-12-11
 
 ### New

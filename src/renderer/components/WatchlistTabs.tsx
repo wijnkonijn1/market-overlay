@@ -1,10 +1,36 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useAppStore } from '../store/appStore';
 import { refreshQuotes } from '../services/marketService';
-import { MAX_WATCHLIST_NAME } from '../../shared/watchlistOps';
+import { MAX_WATCHLIST_NAME, ALL_LISTS_ID } from '../../shared/watchlistOps';
 
 /** dataTransfer type used when dragging a ticker row (rows → tabs / rows). */
 export const TICKER_DRAG_TYPE = 'application/x-market-overlay-ticker';
+
+/**
+ * The row being dragged: symbol + the list it comes from (rows in the All tab
+ * belong to different lists). dragover can't read dataTransfer contents, so
+ * the source list is also kept here.
+ */
+let dragSource: { symbol: string; from: string } | null = null;
+
+export function startTickerDrag(e: React.DragEvent, symbol: string, from: string): void {
+  dragSource = { symbol, from };
+  e.dataTransfer.setData(TICKER_DRAG_TYPE, JSON.stringify(dragSource));
+  e.dataTransfer.effectAllowed = 'copyMove';
+}
+
+export function endTickerDrag(): void {
+  dragSource = null;
+}
+
+export function readTickerDrag(e: React.DragEvent): { symbol: string; from: string } | null {
+  try {
+    const v = JSON.parse(e.dataTransfer.getData(TICKER_DRAG_TYPE));
+    return v && typeof v.symbol === 'string' && typeof v.from === 'string' ? v : dragSource;
+  } catch {
+    return dragSource;
+  }
+}
 
 function RenameInput({ id, initial }: { id: string; initial: string }) {
   const renameWatchlist = useAppStore((s) => s.renameWatchlist);
@@ -58,6 +84,8 @@ export function WatchlistTabs() {
   const renamingId = useAppStore((s) => s.renamingWatchlistId);
   const setRenaming = useAppStore((s) => s.setRenamingWatchlist);
   const [dropId, setDropId] = useState<string | null>(null);
+  const showAll = useAppStore((s) => s.settings.showAllTab);
+  const totalTickers = watchlists.reduce((n, w) => n + w.tickers.length, 0);
   const activeRef = useRef<HTMLButtonElement>(null);
 
   // Keep the active tab visible when the strip scrolls (narrow docks, many lists).
@@ -105,6 +133,19 @@ export function WatchlistTabs() {
 
   return (
     <div className="tabs no-drag" role="tablist">
+      {showAll && (
+        <button
+          ref={activeId === ALL_LISTS_ID ? activeRef : undefined}
+          type="button"
+          role="tab"
+          aria-selected={activeId === ALL_LISTS_ID}
+          className={`tab tab-all ${activeId === ALL_LISTS_ID ? 'active' : ''}`}
+          title={`All lists, grouped per list (${totalTickers} ticker${totalTickers === 1 ? '' : 's'}) · Ctrl+0`}
+          onClick={() => select(ALL_LISTS_ID)}
+        >
+          All
+        </button>
+      )}
       {watchlists.map((w, i) =>
         w.id === renamingId ? (
           <RenameInput key={w.id} id={w.id} initial={w.name} />
@@ -117,11 +158,12 @@ export function WatchlistTabs() {
             aria-selected={w.id === activeId}
             className={`tab ${w.id === activeId ? 'active' : ''} ${dropId === w.id ? 'drop' : ''}`}
             title={`${w.tickers.length} ticker${w.tickers.length === 1 ? '' : 's'}${i < 9 ? ` · Ctrl+${i + 1}` : ''}\nDouble-click: rename · Right-click: more`}
+            data-list-id={w.id}
             onClick={() => select(w.id)}
             onDoubleClick={() => setRenaming(w.id)}
             onContextMenu={(e) => void onContextMenu(e, i)}
             onDragOver={(e) => {
-              if (!isTickerDrag(e) || w.id === activeId) return;
+              if (!isTickerDrag(e) || w.id === (dragSource?.from ?? activeId)) return;
               e.preventDefault();
               e.dataTransfer.dropEffect = e.ctrlKey ? 'copy' : 'move';
               setDropId(w.id);
@@ -129,10 +171,11 @@ export function WatchlistTabs() {
             onDragLeave={() => setDropId((d) => (d === w.id ? null : d))}
             onDrop={(e) => {
               setDropId(null);
-              const symbol = e.dataTransfer.getData(TICKER_DRAG_TYPE);
-              if (!symbol || w.id === activeId) return;
+              const d = readTickerDrag(e);
+              endTickerDrag();
+              if (!d || w.id === d.from) return;
               e.preventDefault();
-              transferTicker(symbol, w.id, e.ctrlKey ? 'copy' : 'move');
+              transferTicker(d.symbol, w.id, e.ctrlKey ? 'copy' : 'move', d.from);
             }}
           >
             {w.name}

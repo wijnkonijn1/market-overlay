@@ -7,6 +7,32 @@ import type { TickerItem, Watchlist } from './types';
 
 export const MAX_WATCHLIST_NAME = 40;
 
+/** Id of the virtual "All" tab: every list, grouped per list. Never a real list id. */
+export const ALL_LISTS_ID = '__all__';
+
+export function isAllView(id: string | null | undefined): boolean {
+  return id === ALL_LISTS_ID;
+}
+
+/** Lists shown for a view: one list, or all of them for the All tab. */
+export function listsForView(lists: Watchlist[], activeId: string): Watchlist[] {
+  if (isAllView(activeId)) return lists;
+  const w = lists.find((x) => x.id === activeId);
+  return w ? [w] : [];
+}
+
+/** Unique symbols shown in a view (fetch list). */
+export function symbolsForView(lists: Watchlist[], activeId: string): string[] {
+  return [...new Set(listsForView(lists, activeId).flatMap((w) => w.tickers.map((t) => t.symbol)))];
+}
+
+/** A valid active id: a real list, or All when that tab is enabled. */
+export function validActiveId(lists: Watchlist[], activeId: string | undefined, showAll: boolean): string {
+  if (activeId && isAllView(activeId) && showAll) return ALL_LISTS_ID;
+  if (activeId && lists.some((w) => w.id === activeId)) return activeId;
+  return lists[0]?.id ?? ALL_LISTS_ID;
+}
+
 export function cleanWatchlistName(name: string, fallback = 'Watchlist'): string {
   const n = String(name ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_WATCHLIST_NAME);
   return n || fallback;
@@ -40,6 +66,7 @@ export function deleteWatchlist(
   if (idx < 0 || lists.length <= 1) return { watchlists: lists, activeWatchlistId: activeId };
   const watchlists = lists.filter((w) => w.id !== id);
   let activeWatchlistId = activeId;
+  if (isAllView(activeId)) return { watchlists, activeWatchlistId };
   if (activeId === id || !watchlists.some((w) => w.id === activeId)) {
     activeWatchlistId = watchlists[Math.max(0, idx - 1)].id;
   }
@@ -95,9 +122,10 @@ export function transferTicker(
   });
 }
 
-/** Ctrl+Tab style cycling. */
-export function adjacentWatchlistId(lists: Watchlist[], activeId: string, dir: -1 | 1): string {
-  if (!lists.length) return activeId;
-  const i = Math.max(0, lists.findIndex((w) => w.id === activeId));
-  return lists[(i + dir + lists.length) % lists.length].id;
+/** Ctrl+Tab style cycling; the All tab (first) takes part when enabled. */
+export function adjacentWatchlistId(lists: Watchlist[], activeId: string, dir: -1 | 1, includeAll = false): string {
+  const ids = [...(includeAll ? [ALL_LISTS_ID] : []), ...lists.map((w) => w.id)];
+  if (!ids.length) return activeId;
+  const i = Math.max(0, ids.indexOf(activeId));
+  return ids[(i + dir + ids.length) % ids.length];
 }

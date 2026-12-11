@@ -3,13 +3,14 @@ import { useAppStore } from './store/appStore';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AddTickerModal } from './components/AddTickerModal';
 import { DockResizeHandle } from './components/DockResizeHandle';
-import { WatchlistTabs, TICKER_DRAG_TYPE } from './components/WatchlistTabs';
+import { WatchlistTabs, startTickerDrag, endTickerDrag, readTickerDrag } from './components/WatchlistTabs';
+import { GroupHeader } from './components/GroupHeader';
 import { TickerRow, rowDensity, BellIcon } from './components/TickerRow';
 import { ListSummary } from './components/ListSummary';
 import { AlertsPanel } from './components/AlertsPanel';
 import { DetailPanel } from './components/DetailPanel';
 import { PROVIDER_SHORT } from './components/DataSourceSettings';
-import { adjacentWatchlistId } from '../shared/watchlistOps';
+import { adjacentWatchlistId, ALL_LISTS_ID, isAllView, listsForView } from '../shared/watchlistOps';
 import { sortTickers } from '../shared/positions';
 import { autoDecimalsLabel } from './utils/format';
 import {
@@ -56,12 +57,16 @@ export function App() {
   const reorderTicker = useAppStore((s) => s.reorderTicker);
   const openAlerts = useAppStore((s) => s.openAlerts);
   const alertDraftSymbol = useAppStore((s) => s.alertDraftSymbol);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const watchlists = useAppStore((s) => s.watchlists);
+  const toggleGroupCollapsed = useAppStore((s) => s.toggleGroupCollapsed);
+  /** Row being dragged / hovered: list + index in that list's stored order. */
+  const [drag, setDrag] = useState<{ listId: string; index: number } | null>(null);
+  const [dropAt, setDropAt] = useState<{ listId: string; index: number } | null>(null);
+  const allView = isAllView(activeWatchlistId);
 
   // Native right-click menu per row.
   const onRowContextMenu = useCallback(
-    async (t: TickerItem, price: number) => {
+    async (t: TickerItem, price: number, listId: string) => {
       const api = window.marketOverlay;
       if (!api?.showTickerContextMenu) return;
       const st = useAppStore.getState();
@@ -71,21 +76,21 @@ export function App() {
         decimals: t.decimals ?? null,
         autoLabel: autoDecimalsLabel(t.symbol, t.type, price),
         otherLists: st.watchlists
-          .filter((w) => w.id !== st.activeWatchlistId)
+          .filter((w) => w.id !== listId)
           .map((w) => ({ id: w.id, name: w.name, has: w.tickers.some((x) => x.symbol === t.symbol) })),
       });
       if (!res) return;
-      if (res.action === 'decimals') setTickerDecimals(t.symbol, res.decimals ?? undefined);
-      else if (res.action === 'remove') removeTicker(t.symbol);
-      else if (res.action === 'move' || res.action === 'copy') transferTicker(t.symbol, res.targetId, res.action);
+      if (res.action === 'decimals') setTickerDecimals(t.symbol, res.decimals ?? undefined, listId);
+      else if (res.action === 'remove') removeTicker(t.symbol, listId);
+      else if (res.action === 'move' || res.action === 'copy') transferTicker(t.symbol, res.targetId, res.action, listId);
       else if (res.action === 'move-new') {
         // New list next to the current one; stay here and let the user name it.
         const id = useAppStore.getState().createWatchlist(undefined, { activate: false });
-        transferTicker(t.symbol, id, 'move');
+        transferTicker(t.symbol, id, 'move', listId);
         useAppStore.getState().setRenamingWatchlist(id);
       } else if (res.action === 'alert') openAlerts(t.symbol);
       else if (res.action === 'details') {
-        setSelectedSymbol(t.symbol);
+        setSelectedSymbol(t.symbol, listId);
         setPanel('detail');
       }
     },
@@ -160,8 +165,9 @@ export function App() {
   // so also clear the drag state on any drop and whenever the list changes.
   useEffect(() => {
     const reset = () => {
-      setDragIndex(null);
-      setDropIndex(null);
+      setDrag(null);
+      setDropAt(null);
+      endTickerDrag();
     };
     window.addEventListener('drop', reset);
     window.addEventListener('dragend', reset);
@@ -171,8 +177,8 @@ export function App() {
     };
   }, []);
   useEffect(() => {
-    setDragIndex(null);
-    setDropIndex(null);
+    setDrag(null);
+    setDropAt(null);
   }, [activeWatchlistId]);
 
   // Ctrl+1…9: n-th watchlist; Ctrl+Tab / Ctrl+Shift+Tab: next / previous.
@@ -183,7 +189,9 @@ export function App() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const st = useAppStore.getState();
       let id: string | undefined;
-      if (e.key === 'Tab') id = adjacentWatchlistId(st.watchlists, st.activeWatchlistId, e.shiftKey ? -1 : 1);
+      const withAll = st.settings.showAllTab;
+      if (e.key === 'Tab') id = adjacentWatchlistId(st.watchlists, st.activeWatchlistId, e.shiftKey ? -1 : 1, withAll);
+      else if (e.key === '0' && !e.shiftKey && withAll) id = ALL_LISTS_ID;
       else if (/^[1-9]$/.test(e.key) && !e.shiftKey) id = st.watchlists[Number(e.key) - 1]?.id;
       if (!id) return;
       e.preventDefault();
@@ -215,7 +223,7 @@ export function App() {
   }, [hydrated, settings.showCharts, settings.chartTimeframe]);
 
   const marketLabel = useMemo(() => {
-    const tickers = active?.tickers ?? [];
+    const tickers = listsForView(watchlists, activeWatchlistId).flatMap((w) => w.tickers);
     const stock = tickers.find((t) => quotes[t.symbol] && quotes[t.symbol]?.type !== 'crypto');
     const q = stock ? quotes[stock.symbol] : tickers[0] ? quotes[tickers[0].symbol] : null;
     if (!q) return { state: 'UNKNOWN' as const, label: 'Status unknown', next: '' };
@@ -233,16 +241,22 @@ export function App() {
       label: labels[state] || state,
       next: state === 'CLOSED' || state === 'POST' ? q.nextOpenLabel || '' : '',
     };
-  }, [active, quotes]);
+  }, [watchlists, activeWatchlistId, quotes]);
 
   const alertSymbols = useMemo(() => new Set(alerts.filter((a) => a.enabled).map((a) => a.symbol)), [alerts]);
   const activeAlertCount = alertSymbols.size ? alerts.filter((a) => a.enabled).length : 0;
-  const sort = active?.sort ?? 'manual';
-  const manual = sort === 'manual';
-  const rows = useMemo(
-    () => (active ? sortTickers(active.tickers, quotes, sort, settings.displayCurrency) : []),
-    [active, quotes, sort, settings.displayCurrency]
+  // One section per list: the active list, or every list in the All tab.
+  const sections = useMemo(
+    () =>
+      listsForView(watchlists, activeWatchlistId).map((w) => ({
+        list: w,
+        manual: (w.sort ?? 'manual') === 'manual',
+        rows: sortTickers(w.tickers, quotes, w.sort, settings.displayCurrency),
+      })),
+    [watchlists, activeWatchlistId, quotes, settings.displayCurrency]
   );
+  const collapsed = new Set(settings.collapsedGroups ?? []);
+  const totalRows = sections.reduce((n, sct) => n + sct.list.tickers.length, 0);
 
   const onRefresh = useCallback(() => void refreshQuotes(true), []);
 
@@ -326,62 +340,115 @@ export function App() {
       <WatchlistTabs />
       {density === 'full' && <ListSummary />}
 
-      <div className="list">
-        {!active?.tickers.length && (
+      <div className={`list${allView ? ' list-all' : ''}`}>
+        {totalRows === 0 && (
           <div className="empty">
-            Empty watchlist. Press <kbd>Ctrl+K</kbd> to add tickers.
+            {allView ? 'No tickers in any list yet.' : 'Empty watchlist.'} Press <kbd>Ctrl+K</kbd> to add tickers.
           </div>
         )}
-        {rows.map((t) => {
-          // Indices always refer to the stored (manual) order.
-          const index = active!.tickers.indexOf(t);
-          const q = quotes[t.symbol];
+        {sections.map(({ list, manual, rows }) => {
+          const isCollapsed = allView && collapsed.has(list.id);
+          const headerDrop = allView && dropAt?.listId === list.id && dropAt.index === -1;
           return (
-            <TickerRow
-              key={t.symbol}
-              t={t}
-              q={q}
-              quotes={quotes}
-              target={settings.displayCurrency}
-              d={d}
-              spark={sparklines[`${t.symbol}:${settings.chartTimeframe}`]}
-              hasAlert={alertSymbols.has(t.symbol)}
-              draggable={manual}
-              className={`${rowClass}${dragIndex === index ? ' dragging' : ''}${
-                manual && dropIndex === index && dragIndex !== null && dragIndex !== index
-                  ? dragIndex < index ? ' drop-after' : ' drop-before'
-                  : ''
-              }`}
-              onSelect={() => setSelectedSymbol(t.symbol)}
-              onContextMenu={(e) => {
-                e.preventDefault();
-                void onRowContextMenu(t, q?.price ?? 0);
-              }}
-              dragHandlers={{
-                onDragStart: (e) => {
-                  e.dataTransfer.setData(TICKER_DRAG_TYPE, t.symbol);
-                  e.dataTransfer.effectAllowed = 'copyMove';
-                  setDragIndex(index);
-                },
-                onDragEnd: () => {
-                  setDragIndex(null);
-                  setDropIndex(null);
-                },
-                onDragOver: (e) => {
-                  // Reordering only in manual order; dropping on tabs always works.
-                  if (dragIndex === null || !manual) return;
-                  e.preventDefault();
-                  e.dataTransfer.dropEffect = 'move';
-                  if (dropIndex !== index) setDropIndex(index);
-                },
-                onDrop: (e) => {
-                  e.preventDefault();
-                  if (manual && dragIndex !== null && dragIndex !== index) reorderTicker(dragIndex, index);
-                  setDragIndex(null);
-                  setDropIndex(null);
-                },
-              }}
-            />
+            <React.Fragment key={list.id}>
+              {allView && (
+                <GroupHeader
+                  list={list}
+                  quotes={quotes}
+                  target={settings.displayCurrency}
+                  collapsed={isCollapsed}
+                  compact={density !== 'full'}
+                  dropActive={headerDrop}
+                  onToggle={() => toggleGroupCollapsed(list.id)}
+                  onOpen={() => {
+                    setActiveWatchlist(list.id);
+                    void refreshQuotes(true);
+                  }}
+                  dropHandlers={{
+                    // Drop a row from another list on a header: move it there (Ctrl = copy).
+                    onDragOver: (e) => {
+                      if (!drag || drag.listId === list.id) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = e.ctrlKey ? 'copy' : 'move';
+                      if (!headerDrop) setDropAt({ listId: list.id, index: -1 });
+                    },
+                    onDragLeave: () => setDropAt((x) => (x?.listId === list.id && x.index === -1 ? null : x)),
+                    onDrop: (e) => {
+                      const src = readTickerDrag(e);
+                      e.preventDefault();
+                      if (src && src.from !== list.id) transferTicker(src.symbol, list.id, e.ctrlKey ? 'copy' : 'move', src.from);
+                      setDrag(null);
+                      setDropAt(null);
+                      endTickerDrag();
+                    },
+                  }}
+                />
+              )}
+              {allView && !isCollapsed && list.tickers.length === 0 && <div className="group-empty">Empty list</div>}
+              {!isCollapsed &&
+                rows.map((t) => {
+                  // Indices always refer to the stored (manual) order of this list.
+                  const index = list.tickers.indexOf(t);
+                  const q = quotes[t.symbol];
+                  const isDragged = drag?.listId === list.id && drag.index === index;
+                  const sameList = drag?.listId === list.id;
+                  const isDrop = dropAt?.listId === list.id && dropAt.index === index && drag !== null && !isDragged;
+                  return (
+                    <TickerRow
+                      key={`${list.id}:${t.symbol}`}
+                      t={t}
+                      q={q}
+                      quotes={quotes}
+                      target={settings.displayCurrency}
+                      d={d}
+                      spark={sparklines[`${t.symbol}:${settings.chartTimeframe}`]}
+                      hasAlert={alertSymbols.has(t.symbol)}
+                      draggable={manual}
+                      className={`${rowClass}${isDragged ? ' dragging' : ''}${
+                        isDrop ? (sameList ? (drag!.index < index ? ' drop-after' : ' drop-before') : ' drop-into') : ''
+                      }`}
+                      onSelect={() => setSelectedSymbol(t.symbol, list.id)}
+                      onContextMenu={(e) => {
+                        e.preventDefault();
+                        void onRowContextMenu(t, q?.price ?? 0, list.id);
+                      }}
+                      dragHandlers={{
+                        onDragStart: (e) => {
+                          startTickerDrag(e, t.symbol, list.id);
+                          setDrag({ listId: list.id, index });
+                        },
+                        onDragEnd: () => {
+                          setDrag(null);
+                          setDropAt(null);
+                          endTickerDrag();
+                        },
+                        onDragOver: (e) => {
+                          if (!drag) return;
+                          // Same list: reorder (manual order only). Other list (All tab): move there.
+                          if (drag.listId === list.id ? !manual : !allView) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = drag.listId === list.id ? 'move' : e.ctrlKey ? 'copy' : 'move';
+                          if (dropAt?.listId !== list.id || dropAt.index !== index) setDropAt({ listId: list.id, index });
+                        },
+                        onDrop: (e) => {
+                          e.preventDefault();
+                          if (drag) {
+                            if (drag.listId === list.id) {
+                              if (manual && drag.index !== index) reorderTicker(drag.index, index, list.id);
+                            } else if (allView) {
+                              const src = readTickerDrag(e);
+                              if (src) transferTicker(src.symbol, list.id, e.ctrlKey ? 'copy' : 'move', src.from);
+                            }
+                          }
+                          setDrag(null);
+                          setDropAt(null);
+                          endTickerDrag();
+                        },
+                      }}
+                    />
+                  );
+                })}
+            </React.Fragment>
           );
         })}
       </div>

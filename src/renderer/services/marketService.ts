@@ -4,6 +4,7 @@ import { fxSymbolsNeeded } from '../../shared/fx';
 import { evaluateAlerts, describeAlert } from '../../shared/alerts';
 import { nextRefreshDelay } from '../../shared/refreshPlan';
 import { formatPriceWith, resolveDecimals } from '../../shared/priceFormat';
+import { symbolsForView } from '../../shared/watchlistOps';
 
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let inFlight = false;
@@ -12,10 +13,10 @@ function api() {
   return window.marketOverlay;
 }
 
-/** Symbols of the visible list plus every symbol with an active alert. */
+/** Symbols of the visible list (every list in the All tab) plus every symbol with an active alert. */
 function watchedSymbols(): string[] {
   const st = useAppStore.getState();
-  const list = st.activeWatchlist()?.tickers.map((t) => t.symbol) ?? [];
+  const list = symbolsForView(st.watchlists, st.activeWatchlistId);
   const alerts = st.alerts.filter((a) => a.enabled).map((a) => a.symbol);
   return [...new Set([...list, ...alerts])];
 }
@@ -111,10 +112,9 @@ export async function refreshSparklines(force = false): Promise<void> {
   if (!st.settings.showCharts || sparkInFlight) return;
   const tf = st.settings.chartTimeframe;
   const now = Date.now();
-  const due = (st.activeWatchlist()?.tickers ?? [])
-    .map((t) => t.symbol)
+  const due = symbolsForView(st.watchlists, st.activeWatchlistId)
     .filter((s) => force || now - (historyFetchedAt.get(`${s}:${tf}`) ?? 0) > HISTORY_TTL[tf])
-    .slice(0, 40);
+    .slice(0, 60);
   if (!due.length) return;
   sparkInFlight = true;
   try {
