@@ -18,18 +18,21 @@ import type {
   TickerContextMenuRequest,
   TickerContextMenuResult,
   WatchlistContextMenuRequest,
+  ProviderStatus,
   WatchlistContextMenuResult,
 } from '../shared/ipc';
 import { DECIMAL_CHOICES } from '../shared/priceFormat';
-import type { PersistedState, Timeframe, DockPosition } from '../shared/types';
+import type { PersistedState, Timeframe, DockPosition, DataProvider, WatchlistSort } from '../shared/types';
+import { SORT_LABELS } from '../shared/positions';
 import * as persist from './store';
-import { marketDataService } from './market/CompositeProvider';
+import { marketDataService } from './market/ProviderRouter';
 import {
   applyAlwaysOnTop,
   applyOpacity,
   getDisplayBoundsForWindow,
 } from './windowState';
 import { rebuildTrayMenu } from './tray';
+import { checkForUpdates, installUpdate } from './updater';
 import { applyDock, isApplyingDock, type DockApplyResult } from './dock/workAreaReserve';
 import { dockLog, getDockLogDir } from './dock/dockLog';
 import { cryptoStream } from './market/CryptoStream';
@@ -58,6 +61,12 @@ export function getMainWindow(): BrowserWindow | null {
 function send(channel: string, payload?: unknown): void {
   const win = getMainWindow();
   if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
+
+/** Apply settings.dataProvider / finnhubApiKey to the quote router. */
+export function syncMarketProviderFromState(): void {
+  const s = persist.getAll().settings;
+  marketDataService.configure({ dataProvider: s.dataProvider, finnhubApiKey: s.finnhubApiKey });
 }
 
 export function syncCryptoStreamFromState(): void {
@@ -237,6 +246,7 @@ export function registerIpcHandlers(): void {
     persist.setAllFromRenderer(state);
     rebuildTrayMenu();
     syncCryptoStreamFromState();
+    syncMarketProviderFromState();
   });
   ipcMain.handle(IPC.STORE_GET, (_e, key: keyof PersistedState) => persist.get(key));
   ipcMain.handle(IPC.STORE_SET, async (_e, key: keyof PersistedState, value: unknown) => {
@@ -248,6 +258,7 @@ export function registerIpcHandlers(): void {
     }
     if (key === 'settings') {
       syncCryptoStreamFromState();
+      syncMarketProviderFromState();
     }
   });
 
@@ -262,6 +273,15 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.MARKET_STATUS, async (_e, symbol: string) =>
     marketDataService.getMarketStatus(symbol)
   );
+  ipcMain.handle(IPC.UPDATE_CHECK, () => checkForUpdates());
+  ipcMain.handle(IPC.UPDATE_INSTALL, () => installUpdate());
+  ipcMain.handle(IPC.MARKET_TEST_PROVIDER, async (_e, mode: DataProvider, key: string) =>
+    marketDataService.test(mode, key)
+  );
+  ipcMain.handle(IPC.MARKET_PROVIDER_STATUS, (): ProviderStatus => ({
+    mode: marketDataService.mode,
+    lastError: marketDataService.lastError,
+  }));
   ipcMain.handle(IPC.MARKET_NEXT_OPEN, async (_e, symbol: string, exchange?: string) =>
     getNextOpenTime(symbol, exchange)
   );
@@ -409,7 +429,8 @@ export function showTickerContextMenu(
       { label: req.displaySymbol || req.symbol, enabled: false },
       { type: 'separator' },
       { label: 'Decimals', submenu: decimalsItems },
-      { label: 'Details', click: () => finish({ action: 'details' }) },
+      { label: 'Details / position…', click: () => finish({ action: 'details' }) },
+      { label: 'Add alert…', click: () => finish({ action: 'alert' }) },
       { type: 'separator' },
       { label: 'Move to', submenu: listItems('move') },
       { label: 'Copy to', submenu: listItems('copy') },
@@ -457,6 +478,15 @@ export function showWatchlistContextMenu(
       { label: 'Rename…', click: () => finish({ action: 'rename' }) },
       { label: 'Move left', enabled: req.canMoveLeft, click: () => finish({ action: 'left' }) },
       { label: 'Move right', enabled: req.canMoveRight, click: () => finish({ action: 'right' }) },
+      {
+        label: 'Sort',
+        submenu: (Object.keys(SORT_LABELS) as WatchlistSort[]).map((k) => ({
+          label: SORT_LABELS[k],
+          type: 'radio' as const,
+          checked: (req.sort ?? 'manual') === k,
+          click: () => finish({ action: 'sort', sort: k }),
+        })),
+      },
       { type: 'separator' },
       { label: 'New list…', click: () => finish({ action: 'new' }) },
       {

@@ -96,6 +96,7 @@ export function mapQuoteResult(q: any, symbol: string): Quote | null {
     timestamp: Date.now(),
     type,
     exchange,
+    source: 'yahoo-finance2',
   };
   return applyExtendedHours(base, {
     pre: { price: q.preMarketPrice, time: q.preMarketTime },
@@ -175,7 +176,11 @@ export class YahooFinance2Provider implements MarketDataProvider {
     const cfg = TIMEFRAME_CHART[timeframe];
     try {
       const yf = await getYf();
-      const result = await yf.chart(sym, { interval: cfg.interval, range: cfg.range });
+      const result = await yf.chart(sym, {
+        interval: cfg.interval,
+        range: cfg.range,
+        includePrePost: timeframe === '1D' || timeframe === '5D',
+      });
       const quotes = result?.quotes ?? [];
       const points = quotes
         .filter((p: any) => p?.close != null && !Number.isNaN(Number(p.close)))

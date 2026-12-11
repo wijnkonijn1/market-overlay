@@ -21,7 +21,9 @@ import {
   reorderTicker as reorderTickerOp,
   transferTicker,
 } from '../../shared/watchlistOps';
-import type { QuotePartialUpdate, CryptoStreamStatus } from '../../shared/ipc';
+import type { QuotePartialUpdate, CryptoStreamStatus, ProviderStatus, UpdateStatus } from '../../shared/ipc';
+import type { WatchlistSort, AlertCondition } from '../../shared/types';
+import { newAlert } from '../../shared/alerts';
 
 export type PanelView = 'none' | 'add' | 'settings' | 'alerts' | 'detail';
 
@@ -76,6 +78,24 @@ interface AppStore {
   setSearchResults: (r: SearchResult[]) => void;
   setSearching: (v: boolean) => void;
   setCryptoStream: (s: CryptoStreamStatus) => void;
+  /** Quote source + last problem, from main after each refresh. */
+  providerStatus: ProviderStatus | null;
+  setProviderStatus: (s: ProviderStatus | null) => void;
+  /** True while smart refresh polls slowly (all markets closed). */
+  slowRefresh: boolean;
+  setSlowRefresh: (v: boolean) => void;
+  updateStatus: UpdateStatus | null;
+  setUpdateStatus: (s: UpdateStatus | null) => void;
+  /** Symbol to preselect when the alerts panel opens. */
+  alertDraftSymbol: string | null;
+  openAlerts: (symbol?: string | null) => void;
+  addAlert: (fields: { symbol: string; condition: AlertCondition; threshold: number; repeat?: boolean }) => void;
+  updateAlert: (id: string, partial: Partial<Alert>) => void;
+  removeAlert: (id: string) => void;
+  setAlerts: (alerts: Alert[]) => void;
+  /** Position of a ticker in the active list; undefined clears the field. */
+  setTickerPosition: (symbol: string, quantity: number | undefined, costPrice: number | undefined) => void;
+  setWatchlistSort: (id: string, sort: WatchlistSort) => void;
 }
 
 function uid(prefix = 'id'): string {
@@ -111,6 +131,58 @@ export const useAppStore = create<AppStore>((set, get) => ({
   cryptoStream: { connected: false, streaming: false, symbols: [] },
   renamingWatchlistId: null,
   setRenamingWatchlist: (id) => set({ renamingWatchlistId: id }),
+  providerStatus: null,
+  setProviderStatus: (providerStatus) => set({ providerStatus }),
+  slowRefresh: false,
+  setSlowRefresh: (slowRefresh) => set({ slowRefresh }),
+  updateStatus: null,
+  setUpdateStatus: (updateStatus) => set({ updateStatus }),
+  alertDraftSymbol: null,
+  openAlerts: (symbol) => set({ panel: 'alerts', alertDraftSymbol: symbol ?? null }),
+
+  addAlert: (fields) => {
+    const a = newAlert(fields, get().quotes[fields.symbol], uid('al'));
+    set((s) => ({ alerts: [...s.alerts, a] }));
+    void get().persist();
+  },
+  updateAlert: (id, partial) => {
+    set((s) => ({ alerts: s.alerts.map((a) => (a.id === id ? { ...a, ...partial } : a)) }));
+    void get().persist();
+  },
+  removeAlert: (id) => {
+    set((s) => ({ alerts: s.alerts.filter((a) => a.id !== id) }));
+    void get().persist();
+  },
+  setAlerts: (alerts) => {
+    set({ alerts });
+    void get().persist();
+  },
+
+  setTickerPosition: (symbol, quantity, costPrice) => {
+    const clean = (v: number | undefined) => (v != null && Number.isFinite(v) && v !== 0 ? v : undefined);
+    const q = clean(quantity);
+    const c = q === undefined ? undefined : clean(costPrice);
+    set((s) => ({
+      watchlists: s.watchlists.map((w) =>
+        w.id !== s.activeWatchlistId
+          ? w
+          : {
+              ...w,
+              tickers: w.tickers.map((t) => {
+                if (t.symbol !== symbol) return t;
+                const { quantity: _q, costPrice: _c, ...rest } = t;
+                return { ...rest, ...(q !== undefined ? { quantity: q } : {}), ...(c !== undefined ? { costPrice: c } : {}) };
+              }),
+            }
+      ),
+    }));
+    void get().persist();
+  },
+
+  setWatchlistSort: (id, sort) => {
+    set((s) => ({ watchlists: s.watchlists.map((w) => (w.id === id ? { ...w, sort } : w)) }));
+    void get().persist();
+  },
 
   hydrate: (state) => {
     const watchlists = state.watchlists?.length ? state.watchlists : createDefaultState().watchlists;

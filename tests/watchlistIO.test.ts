@@ -93,8 +93,8 @@ describe('per-ticker decimals in import/export (v1.1.9)', () => {
   });
   it('CSV round-trip keeps decimals; empty column = auto', () => {
     const csv = io.serializeWatchlistsCsv(lists);
-    expect(csv.split('\n')[0]).toBe('watchlist,symbol,displaySymbol,name,type,exchange,decimals');
-    expect(csv).toMatch(/EURUSD=X.*,4\n/);
+    expect(csv.split('\n')[0]).toBe('watchlist,symbol,displaySymbol,name,type,exchange,decimals,quantity,costPrice');
+    expect(csv).toMatch(/EURUSD=X.*,4,,\n/);
     const back = io.parseWatchlistsCsv(csv);
     expect(back[0].tickers.map((t) => t.decimals)).toEqual([4, undefined, 0]);
   });
@@ -114,5 +114,37 @@ describe('per-ticker decimals in import/export (v1.1.9)', () => {
     expect(t.decimals).toBe(3);
     expect(t.displaySymbol).toBe('EUR/USD');
     expect(t.type).toBe('currency');
+  });
+});
+
+describe('positions and sort in import/export (v1.4.0)', () => {
+  const lists = [
+    {
+      id: 'p',
+      name: 'Portfolio',
+      sort: 'change-desc' as const,
+      tickers: [
+        { symbol: 'AAPL', displaySymbol: 'AAPL', type: 'stock' as const, quantity: 10, costPrice: 180.5 },
+        { symbol: 'ASML.AS', displaySymbol: 'ASML.AS', type: 'stock' as const, quantity: 2.5 },
+        { symbol: 'MSFT', displaySymbol: 'MSFT', type: 'stock' as const },
+      ],
+    },
+  ];
+  it('JSON round-trip keeps quantity, cost and sort', () => {
+    const back = io.parseWatchlistsJson(io.serializeWatchlistsJson(lists));
+    expect(back[0].sort).toBe('change-desc');
+    expect(back[0].tickers[0]).toMatchObject({ quantity: 10, costPrice: 180.5 });
+    expect(back[0].tickers[1]).toMatchObject({ quantity: 2.5 });
+    expect(back[0].tickers[2].quantity).toBeUndefined();
+  });
+  it('CSV round-trip keeps quantity and cost; comma decimals accepted', () => {
+    const back = io.parseWatchlistsCsv(io.serializeWatchlistsCsv(lists));
+    expect(back[0].tickers[0]).toMatchObject({ quantity: 10, costPrice: 180.5 });
+    const eu = io.parseWatchlistsCsv('watchlist,symbol,quantity,costPrice\nX,ABI.BR,"3,5","52,10"\n');
+    expect(eu[0].tickers[0]).toMatchObject({ quantity: 3.5, costPrice: 52.1 });
+  });
+  it('cost without quantity is dropped', () => {
+    const back = io.parseWatchlistsCsv('watchlist,symbol,quantity,costPrice\nX,AAPL,,100\n');
+    expect(back[0].tickers[0].costPrice).toBeUndefined();
   });
 });

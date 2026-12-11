@@ -38,6 +38,7 @@ export async function coinGeckoQuote(yahooSymbol: string): Promise<Quote | null>
       volume24h: row.usd_24h_vol,
       marketCap: row.usd_market_cap,
       marketState: 'CRYPTO_24_7',
+      source: 'coingecko',
       delayed: false,
       timestamp: Date.now(),
       type: 'crypto',

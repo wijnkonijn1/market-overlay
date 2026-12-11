@@ -157,4 +157,3 @@ export class CompositeProvider implements MarketDataProvider {
   }
 }
 
-export const marketDataService = new CompositeProvider();

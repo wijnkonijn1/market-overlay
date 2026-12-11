@@ -3,6 +3,7 @@
  */
 import type { MarketState, Quote } from '../../shared/types';
 import { isCryptoSymbol } from '../../shared/cryptoMap';
+import { getDayInfo, type DayInfo } from './holidays';
 
 export type CalendarId =
   | 'US' | 'LONDON' | 'EURONEXT' | 'XETRA' | 'TOKYO' | 'HONG_KONG' | 'CRYPTO';
@@ -163,12 +164,36 @@ function isWeekend(weekday: string): boolean {
   return weekday === 'Sat' || weekday === 'Sun';
 }
 
+/** Holiday info for the exchange's local date at `now`. */
+export function dayInfoAt(cal: MarketCalendar, now = new Date()): DayInfo | null {
+  const z = getZonedParts(now, cal.timeZone);
+  return getDayInfo(cal.id, z.year, z.month, z.day);
+}
+
+/**
+ * Sessions for one local day: [] on weekends/holidays; on early-close days the
+ * regular session ends early and after-hours (if any) follows it.
+ */
+export function sessionsForDay(cal: MarketCalendar, y: number, m: number, d: number, weekdayName: string): SessionWindow[] {
+  if (isWeekend(weekdayName)) return [];
+  const info = getDayInfo(cal.id, y, m, d);
+  if (info?.closed) return [];
+  if (info?.earlyClose == null) return cal.sessions;
+  const early = info.earlyClose;
+  const out: SessionWindow[] = [];
+  for (const s of cal.sessions) {
+    if (s.state === 'REGULAR') out.push({ ...s, end: Math.min(s.end, early) });
+    else if (s.state === 'POST') out.push({ start: early, end: Math.min(s.end, early + 4 * 60), state: 'POST' });
+    else out.push(s);
+  }
+  return out;
+}
+
 export function stateFromCalendar(cal: MarketCalendar, now = new Date()): MarketState {
   try {
     const z = getZonedParts(now, cal.timeZone);
-    if (isWeekend(z.weekday)) return 'CLOSED';
     const mins = z.hour * 60 + z.minute;
-    for (const s of cal.sessions) {
+    for (const s of sessionsForDay(cal, z.year, z.month, z.day, z.weekday)) {
       if (mins >= s.start && mins < s.end) return s.state;
     }
     return 'CLOSED';
@@ -241,7 +266,7 @@ export function zonedLocalToUtc(
 function findOpenOnOffset(cal: MarketCalendar, now: Date, dayOffset: number): Date | null {
   const probe = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
   const z = getZonedParts(probe, cal.timeZone);
-  if (isWeekend(z.weekday)) return null;
+  if (isWeekend(z.weekday) || getDayInfo(cal.id, z.year, z.month, z.day)?.closed) return null;
   const openUtc = zonedLocalToUtc(
     z.year, z.month, z.day,
     Math.floor(cal.regularOpen / 60), cal.regularOpen % 60,
@@ -289,15 +314,39 @@ export function getNextOpenTime(
   return null;
 }
 
+/**
+ * Start of the next session of any kind (pre-market included) — when smart
+ * refresh should speed up again. null while a session is running.
+ */
+export function getNextSessionStart(symbol: string, exchange?: string, now = new Date()): number | null {
+  if (isCryptoSymbol(symbol)) return null;
+  const cal = getCalendar(symbol, exchange);
+  if (!cal) return null;
+  for (let dayOffset = 0; dayOffset <= 10; dayOffset++) {
+    const probe = new Date(now.getTime() + dayOffset * 24 * 60 * 60 * 1000);
+    const z = getZonedParts(probe, cal.timeZone);
+    const sessions = sessionsForDay(cal, z.year, z.month, z.day, z.weekday);
+    if (!sessions.length) continue;
+    if (dayOffset === 0) {
+      const mins = z.hour * 60 + z.minute;
+      if (sessions.some((s) => mins >= s.start && mins < s.end)) return null;
+    }
+    const first = sessions[0].start;
+    const at = zonedLocalToUtc(z.year, z.month, z.day, Math.floor(first / 60), first % 60, cal.timeZone).getTime();
+    if (at > now.getTime()) return at;
+  }
+  return null;
+}
+
 export function enrichQuoteWithNextOpen(quote: Quote): Quote {
   if (quote.type === 'crypto' || quote.marketState === 'CRYPTO_24_7') return quote;
   if (quote.marketState === 'REGULAR' || quote.marketState === 'PRE') return quote;
   const next = getNextOpenTime(quote.symbol, quote.exchange);
-  if (!next) return quote;
+  const active = getNextSessionStart(quote.symbol, quote.exchange);
   return {
     ...quote,
-    nextOpenAt: next.at,
-    nextOpenLabel: next.label,
+    ...(next ? { nextOpenAt: next.at, nextOpenLabel: next.label } : {}),
+    ...(active ? { nextActiveAt: active } : {}),
   };
 }
 

@@ -54,6 +54,7 @@ export function WatchlistTabs() {
   const deleteWatchlist = useAppStore((s) => s.deleteWatchlist);
   const moveWatchlist = useAppStore((s) => s.moveWatchlist);
   const transferTicker = useAppStore((s) => s.transferTicker);
+  const setSort = useAppStore((s) => s.setWatchlistSort);
   const renamingId = useAppStore((s) => s.renamingWatchlistId);
   const setRenaming = useAppStore((s) => s.setRenamingWatchlist);
   const [dropId, setDropId] = useState<string | null>(null);
@@ -85,12 +86,14 @@ export function WatchlistTabs() {
       canMoveLeft: index > 0,
       canMoveRight: index < watchlists.length - 1,
       canDelete: watchlists.length > 1,
+      sort: w.sort,
     });
     if (!res) return;
     if (res.action === 'rename') setRenaming(w.id);
     else if (res.action === 'left') moveWatchlist(w.id, -1);
     else if (res.action === 'right') moveWatchlist(w.id, 1);
     else if (res.action === 'new') addList();
+    else if (res.action === 'sort') setSort(w.id, res.sort);
     else if (res.action === 'delete') {
       const wasActive = w.id === activeId;
       deleteWatchlist(w.id);

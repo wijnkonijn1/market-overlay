@@ -1,5 +1,35 @@
 # Changelog
 
+## 1.4.0 — 2026-12-11
+
+### New
+- **Choose the data source in the app** (Settings → Data source):
+  - **Automatic (Yahoo)**: as before, the yahoo-finance2 library with a fallback to Yahoo's direct HTTP endpoint.
+  - **Yahoo Finance (library)** or **Yahoo Finance (direct HTTP)**: only that one, with no fallback. Handy when one of them keeps failing.
+  - **Finnhub (API key)**: real-time US stocks/ETFs with your own free key (finnhub.io, 60 requests/min). European stocks, indices, forex, crypto, search and charts keep using Yahoo, as does any symbol Finnhub can't serve (or when the key or limit is a problem).
+  - **Test connection** checks the choice right away. The status bar shows the current source, plus ⚠ with an explanation when there's a problem. The detail view shows the source of each ticker.
+- **Price alerts with Windows notifications**: the bell in the title bar, right-click a ticker → **Add alert…**, or the tray → **Alerts…**.
+  - Conditions: price above / below, or day change % above / below.
+  - **Once** (switches itself off) or **Repeat** (re-arms when the price moves back, so no notification every 30 s).
+  - A new alert that is already true at creation waits for the next crossing.
+  - Alerts are checked at every refresh, also for tickers in other lists and while the app sits in the tray. Crypto alerts react to the live stream.
+  - Rows with an active alert show a small bell.
+- **Positions**: in the detail view (click a ticker), enter a quantity and optionally an average purchase price. The row then shows the position's value, today's P/L and the total return in %.
+- **Summary bar per list** (wide layout): number of tickers up/down, average day change, and with positions the total value, today's P/L and total P/L. With "Native" currency there's one line per currency.
+- **Sorting per list**: Manual (drag), Day change ↓/↑, Ticker A–Z, Position value ↓. Available in the summary bar and via right-click on a tab. Dragging onto another tab keeps working in sorted lists.
+- **Display currency works now** (Settings → Display currency: Native / EUR / USD / GBP). Prices, changes, positions and totals are converted with Yahoo exchange rates. LSE prices in pence (GBp) now show correctly as pounds, also in Native.
+- **Mini charts** per row (wide layout) with a dashed line at the previous close, and a larger chart in the detail view. Settings → Chart period: 1D (includes pre-market and after hours), 5D, 1M … 5Y. Charts are fetched at most every 5 min (1D) and less often for longer periods.
+- **Exchange holidays and early closes**: NYSE/Nasdaq (incl. Good Friday, Thanksgiving, Juneteenth, and the 13:00 early closes around Independence Day, Thanksgiving and Christmas), Euronext, Xetra and LSE (incl. bank holidays and substitute days). Tokyo and Hong Kong get the year-end closures. The status and "Opens …" are now right on holidays too.
+- **Smart refresh** (Settings, on by default): when every market in the list and every alert is closed, the app refreshes every 5 min instead of every 30 s, and switches back to normal speed when the first session starts (pre-market included). The status bar then shows "· slow".
+- **Automatic updates** (Settings → Updates): the installed version checks GitHub for a new release at start-up and every 6 hours, downloads it in the background and installs it when you restart. You get a notification, a "↑ version" button in the title bar and "Restart to update" in the tray. "Check now" checks manually. The portable .exe can't update itself.
+
+### Changes
+- **Installer names** no longer contain spaces: `MarketOverlay-1.4.0-x64-Setup.exe` / `-Portable.exe`. This is needed for auto-update, because GitHub replaces spaces in file names.
+- **Release workflow** also uploads `latest.yml` and the `.blockmap`, which the updater needs.
+- **JSON/CSV export/import** also includes quantity, average cost (CSV columns `quantity`, `costPrice`) and the sort order. Older files import as before.
+- **Right-click menu on a ticker**: added **Details / position…** and **Add alert…**.
+- **Right-click menu on a tab**: added **Sort ▸**.
+
 ## 1.3.0 — 2026-12-11
 
 ### New

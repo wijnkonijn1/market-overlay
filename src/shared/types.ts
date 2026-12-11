@@ -16,6 +16,11 @@ export type DisplayCurrency = 'native' | 'USD' | 'EUR' | 'GBP';
 
 export type DockPosition = 'floating' | 'left' | 'right' | 'top' | 'bottom';
 
+/** Where quotes come from. 'auto' = yahoo-finance2 with Yahoo HTTP fallback. */
+export type DataProvider = 'auto' | 'yahoo-finance2' | 'yahoo-http' | 'finnhub';
+
+export type WatchlistSort = 'manual' | 'change-desc' | 'change-asc' | 'symbol' | 'value-desc';
+
 export interface SearchResult {
   symbol: string;
   name: string;
@@ -55,6 +60,10 @@ export interface Quote {
    * pre-market move; for POST they keep the regular close and this is extra.
    */
   extended?: ExtendedQuote;
+  /** Which backend delivered this quote (yahoo-finance2, yahoo-http, finnhub, coingecko, binance-ws). */
+  source?: string;
+  /** Next moment any session (incl. pre-market) starts, when currently closed. */
+  nextActiveAt?: number;
 }
 
 export interface ExtendedQuote {
@@ -86,12 +95,18 @@ export interface TickerItem {
   exchange?: string;
   /** Price decimals 0–8; undefined = automatic (forex 4, others 2 / up to 6 below 1). */
   decimals?: number;
+  /** Position: number of shares/units held (may be fractional). */
+  quantity?: number;
+  /** Position: average purchase price per unit, in the ticker's own currency. */
+  costPrice?: number;
 }
 
 export interface Watchlist {
   id: string;
   name: string;
   tickers: TickerItem[];
+  /** Row order; 'manual' (default) = drag order. */
+  sort?: WatchlistSort;
 }
 
 export type AlertCondition = 'price_above' | 'price_below' | 'pct_above' | 'pct_below';
@@ -104,6 +119,9 @@ export interface Alert {
   enabled: boolean;
   triggered: boolean;
   lastFiredAt?: number;
+  /** false/undefined = fire once then disable; true = re-arm when the condition clears. */
+  repeat?: boolean;
+  createdAt?: number;
 }
 
 export interface WindowState {
@@ -141,6 +159,14 @@ export interface AppSettings {
   dockThicknessUserSet?: boolean;
   /** Settings schema marker for one-time migrations (2 = default thickness 210). */
   settingsSchema?: number;
+  /** Quote source; search and charts always use Yahoo. */
+  dataProvider: DataProvider;
+  /** Free key from finnhub.io; only used when dataProvider = 'finnhub'. */
+  finnhubApiKey: string;
+  /** Refresh every 5 min while every market in the list is closed. */
+  smartRefresh: boolean;
+  /** Check GitHub releases for updates at start-up (installed version only). */
+  autoUpdate: boolean;
 }
 
 export interface PersistedState {
@@ -174,6 +200,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
   dockThickness: 210,
   dockThicknessUserSet: false,
   settingsSchema: 2,
+  dataProvider: 'auto',
+  finnhubApiKey: '',
+  smartRefresh: true,
+  autoUpdate: true,
 };
 
 export const DEFAULT_WINDOW: WindowState = {

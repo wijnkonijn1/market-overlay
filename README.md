@@ -1,4 +1,4 @@
-# Market Overlay v1.1.4
+# Market Overlay v1.4.0
 
 Desktop always-on-top market data overlay for stocks, ETFs, indices, and crypto.
 
@@ -27,6 +27,25 @@ npm run dist:win       # → release/ NSIS Setup + Portable (verifies ffmpeg.dll
 7. **Decimals per ticker** (right-click a row or the detail view): Auto (forex 4, stocks 2, small prices up to 6) or 0–8; kept in JSON/CSV export (`decimals` column)
 8. **Dock row density**: <150px ticker + price · 150–299px + % change · ≥300px full (absolute change + name)
 
+## v1.2 – v1.4 highlights
+1. **Pre-market & after-hours** prices for US stocks (PRE / AH tags)
+2. **Multiple watchlists**: tabs, rename, reorder, move/copy tickers, drag & drop, Ctrl+1…9
+3. **Data source switch** (Settings → Data source): Automatic (Yahoo), Yahoo library, Yahoo direct HTTP, or **Finnhub** with your own free API key (US stocks; everything else via Yahoo). "Test connection" checks it.
+4. **Price alerts** with Windows notifications (price or day-% above/below, once or repeating), checked for all lists
+5. **Positions**: quantity + average cost per ticker → value, today's P/L and total P/L; list totals per currency
+6. **Display currency**: Native, EUR, USD or GBP (Yahoo FX rates); pence (GBp) shown as pounds
+7. **Sorting** per list (day change, ticker, position value) and a summary bar (▲/▼, average change)
+8. **Mini charts** per row (1D includes pre-market/after-hours) and a larger chart in the detail view
+9. **Exchange holidays & early closes** (NYSE/Nasdaq, Euronext, Xetra, LSE; Tokyo/HK year-end)
+10. **Smart refresh**: every 5 min while all markets are closed, normal speed from the next session
+11. **Auto-update** from GitHub releases (installed Setup version)
+
+## Releases
+Publishing a GitHub release runs `.github/workflows/release.yml`: tests, Windows build, and uploads
+`MarketOverlay-<version>-x64-Setup.exe`, `…-Portable.exe`, the `.blockmap` and `latest.yml` to the release.
+`latest.yml` is what the in-app updater reads, so keep it with every release. Bump `version` in
+`package.json` before tagging; the tag should be `v<version>`.
+
 ## Dock / work-area reservation (honest per-OS)
 
 | OS | Edge snap | Reserve work area |
@@ -51,6 +70,8 @@ Dock thickness (Settings slider or drag the inner edge) is 140–720px. Default 
 | Ctrl+, | Settings |
 | Esc | Close popup |
 | Ctrl+Shift+K | Global show + add |
+| Ctrl+1…9 | Open watchlist 1…9 |
+| Ctrl+Tab / Ctrl+Shift+Tab | Next / previous watchlist |
 
 ## License
 MIT

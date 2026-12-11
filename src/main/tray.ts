@@ -1,3 +1,4 @@
+import { getUpdateStatus, installUpdate } from './updater';
 import { Tray, Menu, nativeImage, BrowserWindow, app } from 'electron';
 import path from 'path';
 import { IPC } from '../shared/ipc';
@@ -62,6 +63,23 @@ export function createTray(getMainWindow: () => BrowserWindow | null, dock?: Tra
         {
           label: 'Watchlists',
           submenu: items.length ? items : [{ label: '(none)', enabled: false }],
+        },
+        ...(getUpdateStatus().state === 'ready'
+          ? [
+              {
+                label: `Restart to update (${(getUpdateStatus() as { version: string }).version})`,
+                click: () => void installUpdate(),
+              },
+              { type: 'separator' as const },
+            ]
+          : []),
+        {
+          label: 'Alerts…',
+          click: () => {
+            const w = getMainWindow();
+            w?.show();
+            w?.webContents.send(IPC.EVENT_TRAY_ACTION, 'alerts');
+          },
         },
         {
           label: 'Settings',

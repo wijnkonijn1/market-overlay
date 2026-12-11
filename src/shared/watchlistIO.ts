@@ -1,7 +1,7 @@
 /**
  * Pure serialize/parse helpers for watchlist JSON/CSV import/export.
  */
-import type { Watchlist, TickerItem, AssetType } from './types';
+import type { Watchlist, TickerItem, AssetType, WatchlistSort } from './types';
 import { sanitizeDecimals } from './priceFormat';
 
 export const WATCHLIST_IO_VERSION = 1;
@@ -20,8 +20,22 @@ function uid(prefix = 'wl'): string {
   return `${prefix}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+/** Number from JSON/CSV (accepts "1,5"); missing/invalid/0 → undefined. */
+function posNum(v: unknown): number | undefined {
+  if (v == null || v === '') return undefined;
+  const n = typeof v === 'number' ? v : Number(String(v).trim().replace(',', '.'));
+  return Number.isFinite(n) && n !== 0 ? n : undefined;
+}
+
+const SORTS: WatchlistSort[] = ['manual', 'change-desc', 'change-asc', 'symbol', 'value-desc'];
+
 function sanitizeTicker(
-  raw: Omit<Partial<TickerItem>, 'decimals'> & { symbol?: string; decimals?: unknown }
+  raw: Omit<Partial<TickerItem>, 'decimals' | 'quantity' | 'costPrice'> & {
+    symbol?: string;
+    decimals?: unknown;
+    quantity?: unknown;
+    costPrice?: unknown;
+  }
 ): TickerItem | null {
   const symbol = (raw.symbol || '').trim();
   if (!symbol) return null;
@@ -35,6 +49,12 @@ function sanitizeTicker(
   };
   const decimals = sanitizeDecimals(raw.decimals);
   if (decimals !== undefined) t.decimals = decimals; // missing/invalid = automatic
+  const quantity = posNum(raw.quantity);
+  if (quantity !== undefined) {
+    t.quantity = quantity;
+    const cost = posNum(raw.costPrice);
+    if (cost !== undefined && cost > 0) t.costPrice = cost;
+  }
   return t;
 }
 
@@ -54,6 +74,7 @@ function sanitizeWatchlist(raw: Partial<Watchlist>): Watchlist | null {
     id: (raw.id || '').trim() || uid('wl'),
     name,
     tickers: unique,
+    ...(raw.sort && SORTS.includes(raw.sort) && raw.sort !== 'manual' ? { sort: raw.sort } : {}),
   };
 }
 
@@ -64,6 +85,7 @@ export function serializeWatchlistsJson(watchlists: Watchlist[], exportedAt = ne
     watchlists: watchlists.map((w) => ({
       id: w.id,
       name: w.name,
+      ...(w.sort && w.sort !== 'manual' ? { sort: w.sort } : {}),
       tickers: w.tickers.map((t) => ({ ...t })),
     })),
   };
@@ -118,7 +140,7 @@ function splitCsvLine(line: string): string[] {
 }
 
 export function serializeWatchlistsCsv(watchlists: Watchlist[]): string {
-  const rows = ['watchlist,symbol,displaySymbol,name,type,exchange,decimals'];
+  const rows = ['watchlist,symbol,displaySymbol,name,type,exchange,decimals,quantity,costPrice'];
   for (const wl of watchlists) {
     for (const t of wl.tickers) {
       rows.push(
@@ -130,6 +152,8 @@ export function serializeWatchlistsCsv(watchlists: Watchlist[]): string {
           csvEscape(t.type),
           csvEscape(t.exchange || ''),
           t.decimals === undefined ? '' : String(t.decimals), // empty = auto
+          t.quantity === undefined ? '' : String(t.quantity),
+          t.costPrice === undefined ? '' : String(t.costPrice),
         ].join(',')
       );
     }
@@ -154,6 +178,8 @@ export function parseWatchlistsCsv(text: string): Watchlist[] {
     return i;
   };
   const cDecimals = col('decimals', 6);
+  const cQty = col('quantity', 7);
+  const cCost = col('costprice', 8);
   // Legacy files always had the fixed order; use header positions when present.
   const pos = (name: string, fallback: number) => {
     const i = col(name, fallback);
@@ -180,6 +206,8 @@ export function parseWatchlistsCsv(text: string): Watchlist[] {
       type: (at(cols, cType) as AssetType) || 'other',
       exchange: at(cols, cExch) || undefined,
       decimals: at(cols, cDecimals),
+      quantity: at(cols, cQty),
+      costPrice: at(cols, cCost),
     });
     if (!ticker) continue;
     let wl = byName.get(watchlistName);

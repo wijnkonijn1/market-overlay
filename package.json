@@ -1,6 +1,6 @@
 {
   "name": "market-overlay",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Always-on-top desktop market data overlay",
   "main": "dist-electron/main/index.js",
   "author": {
@@ -25,6 +25,7 @@
   },
   "dependencies": {
     "electron-store": "^8.2.0",
+    "electron-updater": "6.1.8",
     "koffi": "^3.3.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -90,7 +91,7 @@
         "portable"
       ],
       "icon": "build/icon.ico",
-      "artifactName": "${productName}-${version}-${arch}-Setup.${ext}",
+      "artifactName": "MarketOverlay-${version}-${arch}-Setup.${ext}",
       "signAndEditExecutable": false,
       "executableName": "MarketOverlay"
     },
@@ -109,11 +110,17 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "artifactName": "${productName}-${version}-${arch}-Setup.${ext}"
+      "artifactName": "MarketOverlay-${version}-${arch}-Setup.${ext}"
     },
-    "publish": null,
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "wijnkonijn1",
+        "repo": "market-overlay"
+      }
+    ],
     "portable": {
-      "artifactName": "${productName}-${version}-${arch}-Portable.${ext}"
+      "artifactName": "MarketOverlay-${version}-${arch}-Portable.${ext}"
     },
     "asarUnpack": [
       "**/node_modules/koffi/**/*",

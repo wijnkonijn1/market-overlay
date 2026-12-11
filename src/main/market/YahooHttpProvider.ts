@@ -130,7 +130,9 @@ export class YahooHttpProvider implements MarketDataProvider {
     const sym = normalizeSymbol(symbol);
     const cfg = TIMEFRAME_CHART[timeframe];
     try {
-      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${cfg.interval}&range=${cfg.range}`;
+      // Intraday charts include pre-market / after-hours like the quotes do.
+      const prePost = timeframe === '1D' || timeframe === '5D' ? '&includePrePost=true' : '';
+      const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${cfg.interval}&range=${cfg.range}${prePost}`;
       const data = await this.withBackoff(() => fetchJson(url));
       const result = data?.chart?.result?.[0];
       const timestamps: number[] = result?.timestamp ?? [];
@@ -209,6 +211,7 @@ function mapFromChartMeta(meta: any, symbol: string): Quote | null {
     timestamp: Date.now(),
     type,
     exchange,
+    source: 'yahoo-http',
   };
 }
 

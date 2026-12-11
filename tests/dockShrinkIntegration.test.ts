@@ -53,7 +53,7 @@ vi.mock('electron-store', () => {
   };
 });
 vi.mock('../src/main/tray', () => ({ rebuildTrayMenu: () => {} }));
-vi.mock('../src/main/market/CompositeProvider', () => ({ marketDataService: {} }));
+vi.mock('../src/main/market/ProviderRouter', () => ({ marketDataService: { configure: () => {}, mode: 'auto', lastError: null } }));
 vi.mock('../src/main/market/CryptoStream', () => ({
   cryptoStream: { setHandlers: () => {}, disconnect: () => {}, setSymbols: () => {} },
 }));

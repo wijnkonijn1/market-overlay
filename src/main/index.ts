@@ -16,6 +16,7 @@ import {
   stepDockThickness,
   openDockLogFolder,
   syncCryptoStreamFromState,
+  syncMarketProviderFromState,
 } from './ipc';
 import { createTray } from './tray';
 import {
@@ -30,6 +31,7 @@ import { attachDockReapply } from './dock/reapply';
 import { dockLog, getDockLogPath } from './dock/dockLog';
 import { rebuildTrayMenu } from './tray';
 import { warnAboutOtherInstances } from './otherInstances';
+import { initAutoUpdate } from './updater';
 import { IPC } from '../shared/ipc';
 
 if (process.platform === 'linux') {
@@ -218,6 +220,9 @@ function registerShortcuts(win: BrowserWindow): void {
 }
 
 app.whenReady().then(() => {
+  // Windows shows notifications (alerts, updates) only for a known app id;
+  // must match build.appId so the installer's shortcut is linked to it.
+  if (process.platform === 'win32') app.setAppUserModelId('com.marketoverlay.app');
   if (!gotSingleInstanceLock) return;
   try {
     migrateStore();
@@ -226,6 +231,7 @@ app.whenReady().then(() => {
   }
   nativeTheme.themeSource = 'dark';
   registerIpcHandlers();
+  syncMarketProviderFromState();
   const win = createWindow();
   createTray(getMainWindow, {
     dockSmaller: () => void stepDockThickness(-DOCK_STEP, 'tray').then(rebuildTrayMenu),
@@ -244,6 +250,20 @@ app.whenReady().then(() => {
     3000
   );
   registerShortcuts(win);
+  initAutoUpdate(
+    () => get('settings')?.autoUpdate !== false,
+    (() => {
+      let lastState = '';
+      return (s) => {
+        const w = getMainWindow();
+        if (w && !w.isDestroyed()) w.webContents.send(IPC.EVENT_UPDATE_STATUS, s);
+        if (s.state !== lastState) {
+          lastState = s.state;
+          rebuildTrayMenu();
+        }
+      };
+    })()
+  );
 
   const settings = get('settings');
   if (settings?.startWithOS) {

@@ -34,6 +34,11 @@ export const IPC = {
   MARKET_HISTORY: 'market:history',
   MARKET_STATUS: 'market:status',
   MARKET_NEXT_OPEN: 'market:nextOpen',
+  MARKET_TEST_PROVIDER: 'market:testProvider',
+  MARKET_PROVIDER_STATUS: 'market:providerStatus',
+  UPDATE_CHECK: 'update:check',
+  UPDATE_INSTALL: 'update:install',
+  EVENT_UPDATE_STATUS: 'event:updateStatus',
 
   WATCHLIST_EXPORT: 'watchlist:export',
   WATCHLIST_IMPORT: 'watchlist:import',
@@ -67,6 +72,7 @@ export type TrayAction =
   | 'refresh'
   | 'settings'
   | 'quit'
+  | 'alerts'
   | { type: 'watchlist'; id: string };
 
 export type WatchlistExportFormat = 'json' | 'csv';
@@ -116,6 +122,7 @@ export type TickerContextMenuResult =
   | { action: 'details' }
   | { action: 'move' | 'copy'; targetId: string }
   | { action: 'move-new' }
+  | { action: 'alert' }
   | null;
 
 export interface WatchlistContextMenuRequest {
@@ -125,9 +132,30 @@ export interface WatchlistContextMenuRequest {
   canMoveLeft: boolean;
   canMoveRight: boolean;
   canDelete: boolean;
+  sort?: import('./types').WatchlistSort;
 }
 
 /** 'delete' is only returned after the user confirmed it. */
 export type WatchlistContextMenuResult =
   | { action: 'rename' | 'left' | 'right' | 'delete' | 'new' }
+  | { action: 'sort'; sort: import('./types').WatchlistSort }
   | null;
+
+export interface ProviderStatus {
+  mode: import('./types').DataProvider;
+  lastError: string | null;
+}
+
+export interface ProviderTestResult {
+  ok: boolean;
+  provider: import('./types').DataProvider;
+  message: string;
+  price?: number;
+  source?: string;
+}
+
+export type UpdateStatus =
+  | { state: 'idle' | 'checking' | 'none' | 'unsupported'; message?: string }
+  | { state: 'available' | 'downloading'; version: string; percent?: number }
+  | { state: 'ready'; version: string }
+  | { state: 'error'; message: string };

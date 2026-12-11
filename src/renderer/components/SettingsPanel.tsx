@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAppStore } from '../store/appStore';
-import type { RefreshInterval, Theme, LayoutMode, DisplayCurrency, DockPosition } from '../../shared/types';
+import type { RefreshInterval, Theme, LayoutMode, DisplayCurrency, DockPosition, Timeframe } from '../../shared/types';
+import { UpdateSettings } from './UpdateSettings';
 import {
   MIN_DOCK_THICKNESS,
   MAX_DOCK_THICKNESS,
@@ -8,6 +9,7 @@ import {
   MEDIUM_DOCK_THRESHOLD,
 } from '../../shared/dockBounds';
 import { refreshLabel } from '../utils/format';
+import { DataSourceSettings } from './DataSourceSettings';
 import { scheduleRefresh, refreshQuotes } from '../services/marketService';
 import { MAX_WATCHLIST_NAME } from '../../shared/watchlistOps';
 
@@ -67,11 +69,41 @@ export function SettingsPanel() {
           ))}
         </select>
       </label>
+      <label className="setting row">
+        <span>Slow down when markets are closed</span>
+        <input
+          type="checkbox"
+          checked={settings.smartRefresh}
+          onChange={(e) => {
+            update({ smartRefresh: e.target.checked });
+            setTimeout(scheduleRefresh, 0);
+          }}
+        />
+      </label>
+      <p className="hint">
+        When every market in the list (and every alert) is closed, quotes refresh every 5 min, and
+        normal speed resumes when the first session (pre-market included) starts.
+      </p>
+
+      <DataSourceSettings />
 
       <label className="setting row">
-        <span>Show charts</span>
+        <span>Show mini charts (rows from 300px wide)</span>
         <input type="checkbox" checked={settings.showCharts}
           onChange={(e) => update({ showCharts: e.target.checked })} />
+      </label>
+      <label className="setting">
+        <span>Chart period</span>
+        <select
+          aria-label="Chart period"
+          value={settings.chartTimeframe}
+          disabled={!settings.showCharts}
+          onChange={(e) => update({ chartTimeframe: e.target.value as Timeframe })}
+        >
+          {(['1D', '5D', '1M', '3M', '6M', '1Y', '5Y'] as Timeframe[]).map((tf) => (
+            <option key={tf} value={tf}>{tf === '1D' ? '1D (incl. pre-market & after hours)' : tf}</option>
+          ))}
+        </select>
       </label>
 
       <label className="setting">
@@ -97,12 +129,16 @@ export function SettingsPanel() {
         <span>Display currency</span>
         <select value={settings.displayCurrency}
           onChange={(e) => update({ displayCurrency: e.target.value as DisplayCurrency })}>
-          <option value="native">Native</option>
-          <option value="USD">USD</option>
+          <option value="native">Native (currency of each ticker)</option>
           <option value="EUR">EUR</option>
+          <option value="USD">USD</option>
           <option value="GBP">GBP</option>
         </select>
       </label>
+      <p className="hint">
+        Prices, positions and totals are converted with Yahoo exchange rates. With Native, list totals are shown per
+        currency. Percent changes never change.
+      </p>
 
       <h4 style={{ margin: '12px 0 6px', fontSize: 12 }}>Dock / snap</h4>
       <label className="setting">
@@ -295,6 +331,8 @@ export function SettingsPanel() {
         <input type="checkbox" checked={settings.startWithOS}
           onChange={(e) => update({ startWithOS: e.target.checked })} />
       </label>
+
+      <UpdateSettings />
     </div>
   );
 }

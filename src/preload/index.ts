@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/ipc';
-import type { PersistedState, Timeframe, DockPosition } from '../shared/types';
+import type { PersistedState, Timeframe, DockPosition, DataProvider } from '../shared/types';
 import type {
   ShortcutAction,
   TrayAction,
@@ -13,6 +13,9 @@ import type {
   TickerContextMenuResult,
   WatchlistContextMenuRequest,
   WatchlistContextMenuResult,
+  ProviderStatus,
+  ProviderTestResult,
+  UpdateStatus,
 } from '../shared/ipc';
 
 const api = {
@@ -85,6 +88,16 @@ const api = {
   },
   showTickerContextMenu: (req: TickerContextMenuRequest) =>
     ipcRenderer.invoke(IPC.TICKER_CONTEXT_MENU, req) as Promise<TickerContextMenuResult>,
+  testProvider: (mode: DataProvider, apiKey: string) =>
+    ipcRenderer.invoke(IPC.MARKET_TEST_PROVIDER, mode, apiKey) as Promise<ProviderTestResult>,
+  providerStatus: () => ipcRenderer.invoke(IPC.MARKET_PROVIDER_STATUS) as Promise<ProviderStatus>,
+  checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATE_CHECK) as Promise<UpdateStatus>,
+  installUpdate: () => ipcRenderer.invoke(IPC.UPDATE_INSTALL) as Promise<void>,
+  onUpdateStatus: (cb: (s: UpdateStatus) => void) => {
+    const handler = (_e: unknown, s: UpdateStatus) => cb(s);
+    ipcRenderer.on(IPC.EVENT_UPDATE_STATUS, handler);
+    return () => ipcRenderer.removeListener(IPC.EVENT_UPDATE_STATUS, handler);
+  },
   showWatchlistContextMenu: (req: WatchlistContextMenuRequest) =>
     ipcRenderer.invoke(IPC.WATCHLIST_CONTEXT_MENU, req) as Promise<WatchlistContextMenuResult>,
   dockUiLog: (msg: string) => ipcRenderer.send(IPC.DOCK_UI_LOG, String(msg).slice(0, 500)),
