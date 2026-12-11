@@ -57,6 +57,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         # latest.yml + .blockmap are what the in-app auto-update reads.
+        # Only files that exist: versions before 1.4.0 have no latest.yml/.blockmap.
         run: |
           shopt -s nullglob
-          gh release upload "$TAG" release/*.exe release/*.blockmap release/latest.yml --clobber
+          files=(release/*.exe release/*.blockmap release/latest*.yml)
+          if [ ${#files[@]} -eq 0 ]; then echo "No build output in release/" >&2; exit 1; fi
+          printf 'Uploading: %s\n' "${files[@]}"
+          # Version in package.json of the code that was built, and whether auto-update files exist.
+          ver=$(node -p "require('./package.json').version")
+          echo "Built version: $ver (release tag: $TAG)"
+          if [ "v$ver" != "$TAG" ]; then
+            echo "::warning::package.json says $ver but the release tag is $TAG. Was the right code on main when this ran?"
+          fi
+          if [ ! -f release/latest.yml ]; then
+            echo "::warning::No latest.yml: this build can't be used for auto-update (needs v1.4.0+ with the publish setting in package.json)."
+          fi
+          gh release upload "$TAG" "${files[@]}" --clobber
