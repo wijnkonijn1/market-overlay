@@ -56,4 +56,7 @@ jobs:
       - name: Attach to release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "$TAG" release/*.exe --clobber
+        # latest.yml + .blockmap are what the in-app auto-update reads.
+        run: |
+          shopt -s nullglob
+          gh release upload "$TAG" release/*.exe release/*.blockmap release/latest.yml --clobber
