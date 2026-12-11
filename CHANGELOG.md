@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0 — 2026-12-11
+
+### New
+- **Multiple watchlists to group stocks** (for example Tech / Europe / Dividend / Crypto).
+  - **Tabs:** the **+** at the end of the tab bar creates a new list, and you can type its name straight away. Double-click a tab to rename it. Right-click a tab for **Rename**, **Move left / right**, **New list** and **Delete list** (asks for confirmation if the list has tickers; the last list can't be deleted).
+  - **Moving stocks:** right-click a stock and choose **Move to ▸** or **Copy to ▸** another list, or **Move to ▸ New list…**. Settings such as decimals come along.
+  - **Drag and drop:** drag a row to change the order. Drop a row on a tab to move it to that list; hold **Ctrl** while dropping to copy.
+  - **Keyboard:** **Ctrl+1…9** opens the n-th list, **Ctrl+Tab / Ctrl+Shift+Tab** goes to the next / previous list.
+  - **Add ticker (Ctrl+K):** when you have more than one list, pick which list the ticker goes into.
+  - **Settings → Watchlists:** rename, reorder (↑/↓), show and delete lists in one place.
+  - The tabs are now also visible in narrow docks (below 300px), smaller and scrollable.
+  - The tray menu shows all lists. Export/import (JSON/CSV) already included all lists.
+
 ## 1.2.0 — 2026-10-26
 
 ### New

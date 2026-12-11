@@ -17,6 +17,8 @@ import type {
   DockState,
   TickerContextMenuRequest,
   TickerContextMenuResult,
+  WatchlistContextMenuRequest,
+  WatchlistContextMenuResult,
 } from '../shared/ipc';
 import { DECIMAL_CHOICES } from '../shared/priceFormat';
 import type { PersistedState, Timeframe, DockPosition } from '../shared/types';
@@ -214,6 +216,9 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.TICKER_CONTEXT_MENU, (e, req: TickerContextMenuRequest) =>
     showTickerContextMenu(BrowserWindow.fromWebContents(e.sender), req)
   );
+  ipcMain.handle(IPC.WATCHLIST_CONTEXT_MENU, (e, req: WatchlistContextMenuRequest) =>
+    showWatchlistContextMenu(BrowserWindow.fromWebContents(e.sender), req)
+  );
   ipcMain.handle(IPC.APP_OPEN_LOG_FOLDER, () => openDockLogFolder());
   ipcMain.on?.(IPC.DOCK_UI_LOG, (_e, msg: string) => dockLog('ui', String(msg).slice(0, 500)));
   ipcMain.handle(IPC.APP_NOTIFY, (_e, payload: { title: string; body: string }) => {
@@ -385,11 +390,29 @@ export function showTickerContextMenu(
         click: () => finish({ action: 'decimals', decimals: d }),
       })),
     ];
+    const others = req.otherLists ?? [];
+    const listItems = (mode: 'move' | 'copy'): Electron.MenuItemConstructorOptions[] => {
+      const items: Electron.MenuItemConstructorOptions[] = others.map((l) => ({
+        label: l.has ? `${l.name}  (already in list)` : l.name,
+        // Copying into a list that already has it does nothing; moving still
+        // removes it from the current list.
+        enabled: mode === 'move' || !l.has,
+        click: () => finish({ action: mode, targetId: l.id }),
+      }));
+      if (mode === 'move') {
+        if (items.length) items.push({ type: 'separator' });
+        items.push({ label: 'New list…', click: () => finish({ action: 'move-new' }) });
+      }
+      return items.length ? items : [{ label: '(no other lists)', enabled: false }];
+    };
     const menu = Menu.buildFromTemplate([
       { label: req.displaySymbol || req.symbol, enabled: false },
       { type: 'separator' },
       { label: 'Decimals', submenu: decimalsItems },
       { label: 'Details', click: () => finish({ action: 'details' }) },
+      { type: 'separator' },
+      { label: 'Move to', submenu: listItems('move') },
+      { label: 'Copy to', submenu: listItems('copy') },
       { type: 'separator' },
       { label: 'Remove from watchlist', click: () => finish({ action: 'remove' }) },
     ]);
@@ -397,6 +420,53 @@ export function showTickerContextMenu(
       window: win ?? undefined,
       // On Windows the click can be delivered after the close callback, so
       // only treat it as "dismissed" if no item fired shortly after closing.
+      callback: () => setTimeout(() => finish(null), 300),
+    });
+  });
+}
+
+/** Right-click menu on a watchlist tab. Delete asks for confirmation first. */
+export function showWatchlistContextMenu(
+  win: BrowserWindow | null,
+  req: WatchlistContextMenuRequest
+): Promise<WatchlistContextMenuResult> {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r: WatchlistContextMenuResult) => {
+      if (done) return;
+      done = true;
+      resolve(r);
+    };
+    const confirmDelete = () => {
+      if (req.tickerCount === 0) return finish({ action: 'delete' });
+      const opts: Electron.MessageBoxSyncOptions = {
+        type: 'warning',
+        buttons: ['Delete', 'Cancel'],
+        defaultId: 1,
+        cancelId: 1,
+        title: 'Delete watchlist',
+        message: `Delete "${req.name}"?`,
+        detail: `Its ${req.tickerCount} ticker${req.tickerCount === 1 ? '' : 's'} will be removed. Tickers in other lists are kept.`,
+      };
+      const choice = win ? dialog.showMessageBoxSync(win, opts) : dialog.showMessageBoxSync(opts);
+      finish(choice === 0 ? { action: 'delete' } : null);
+    };
+    const menu = Menu.buildFromTemplate([
+      { label: req.name, enabled: false },
+      { type: 'separator' },
+      { label: 'Rename…', click: () => finish({ action: 'rename' }) },
+      { label: 'Move left', enabled: req.canMoveLeft, click: () => finish({ action: 'left' }) },
+      { label: 'Move right', enabled: req.canMoveRight, click: () => finish({ action: 'right' }) },
+      { type: 'separator' },
+      { label: 'New list…', click: () => finish({ action: 'new' }) },
+      {
+        label: req.canDelete ? 'Delete list…' : 'Delete list (last list)',
+        enabled: req.canDelete,
+        click: confirmDelete,
+      },
+    ]);
+    menu.popup({
+      window: win ?? undefined,
       callback: () => setTimeout(() => finish(null), 300),
     });
   });

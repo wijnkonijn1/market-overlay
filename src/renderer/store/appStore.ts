@@ -12,6 +12,15 @@ import type {
 } from '../../shared/types';
 import { createDefaultState, DEFAULT_SETTINGS } from '../../shared/types';
 import { displaySymbol, normalizeSymbol } from '../../shared/cryptoMap';
+import {
+  cleanWatchlistName,
+  nextWatchlistName,
+  renameWatchlist as renameWl,
+  deleteWatchlist as deleteWl,
+  shiftWatchlist,
+  reorderTicker as reorderTickerOp,
+  transferTicker,
+} from '../../shared/watchlistOps';
 import type { QuotePartialUpdate, CryptoStreamStatus } from '../../shared/ipc';
 
 export type PanelView = 'none' | 'add' | 'settings' | 'alerts' | 'detail';
@@ -37,9 +46,22 @@ interface AppStore {
   persist: () => Promise<void>;
   toPersisted: () => PersistedState;
   activeWatchlist: () => Watchlist | undefined;
-  createWatchlist: (name: string) => string;
+  /** Create a list (empty name → "List N") and make it active. */
+  createWatchlist: (name?: string, opts?: { activate?: boolean }) => string;
+  /** Tab currently shown as a rename input (UI state, not persisted). */
+  renamingWatchlistId: string | null;
+  setRenamingWatchlist: (id: string | null) => void;
+  renameWatchlist: (id: string, name: string) => void;
+  /** No-op on the last remaining list. */
+  deleteWatchlist: (id: string) => void;
+  moveWatchlist: (id: string, dir: -1 | 1) => void;
   setActiveWatchlist: (id: string) => void;
-  addTicker: (ticker: TickerItem) => void;
+  /** Reorder a ticker inside the active list. */
+  reorderTicker: (from: number, to: number) => void;
+  /** Copy or move a ticker from the active list to another list. */
+  transferTicker: (symbol: string, toId: string, mode: 'copy' | 'move') => void;
+  /** Adds to `listId`, or to the active list when omitted. */
+  addTicker: (ticker: TickerItem, listId?: string) => void;
   removeTicker: (symbol: string) => void;
   /** Per-ticker price decimals (0–8) in the active watchlist; undefined = automatic. */
   setTickerDecimals: (symbol: string, decimals: number | undefined) => void;
@@ -87,12 +109,18 @@ export const useAppStore = create<AppStore>((set, get) => ({
   searchResults: [],
   searching: false,
   cryptoStream: { connected: false, streaming: false, symbols: [] },
+  renamingWatchlistId: null,
+  setRenamingWatchlist: (id) => set({ renamingWatchlistId: id }),
 
   hydrate: (state) => {
+    const watchlists = state.watchlists?.length ? state.watchlists : createDefaultState().watchlists;
     set({
       hydrated: true,
-      watchlists: state.watchlists?.length ? state.watchlists : createDefaultState().watchlists,
-      activeWatchlistId: state.activeWatchlistId || 'main',
+      watchlists,
+      // A stale id (list deleted elsewhere / bad import) falls back to the first list.
+      activeWatchlistId: watchlists.some((w) => w.id === state.activeWatchlistId)
+        ? state.activeWatchlistId
+        : watchlists[0].id,
       settings: { ...DEFAULT_SETTINGS, ...(state.settings || {}) },
       alerts: state.alerts || [],
       quotes: state.quoteCache || {},
@@ -119,14 +147,45 @@ export const useAppStore = create<AppStore>((set, get) => ({
 
   activeWatchlist: () => get().watchlists.find((w) => w.id === get().activeWatchlistId),
 
-  createWatchlist: (name) => {
+  createWatchlist: (name, opts) => {
     const id = uid('wl');
     set((s) => ({
-      watchlists: [...s.watchlists, { id, name: name.trim() || 'Watchlist', tickers: [] }],
-      activeWatchlistId: id,
+      watchlists: [
+        ...s.watchlists,
+        { id, name: cleanWatchlistName(name ?? '', nextWatchlistName(s.watchlists)), tickers: [] },
+      ],
+      activeWatchlistId: opts?.activate === false ? s.activeWatchlistId : id,
     }));
     void get().persist();
     return id;
+  },
+
+  renameWatchlist: (id, name) => {
+    set((s) => ({ watchlists: renameWl(s.watchlists, id, name) }));
+    void get().persist();
+  },
+
+  deleteWatchlist: (id) => {
+    set((s) => deleteWl(s.watchlists, s.activeWatchlistId, id));
+    void get().persist();
+  },
+
+  moveWatchlist: (id, dir) => {
+    set((s) => ({ watchlists: shiftWatchlist(s.watchlists, id, dir) }));
+    void get().persist();
+  },
+
+  reorderTicker: (from, to) => {
+    set((s) => ({ watchlists: reorderTickerOp(s.watchlists, s.activeWatchlistId, from, to) }));
+    void get().persist();
+  },
+
+  transferTicker: (symbol, toId, mode) => {
+    set((s) => ({
+      watchlists: transferTicker(s.watchlists, s.activeWatchlistId, toId, symbol, mode),
+      selectedSymbol: mode === 'move' && s.selectedSymbol === symbol ? null : s.selectedSymbol,
+    }));
+    void get().persist();
   },
 
   setActiveWatchlist: (id) => {
@@ -134,7 +193,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     void get().persist();
   },
 
-  addTicker: (ticker) => {
+  addTicker: (ticker, listId) => {
     const symbol = normalizeSymbol(ticker.symbol);
     const item: TickerItem = {
       ...ticker,
@@ -143,7 +202,7 @@ export const useAppStore = create<AppStore>((set, get) => ({
     };
     set((s) => ({
       watchlists: s.watchlists.map((w) => {
-        if (w.id !== s.activeWatchlistId) return w;
+        if (w.id !== (listId ?? s.activeWatchlistId)) return w;
         if (w.tickers.some((t) => t.symbol === item.symbol)) return w;
         return { ...w, tickers: [...w.tickers, item] };
       }),

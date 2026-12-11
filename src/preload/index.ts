@@ -11,6 +11,8 @@ import type {
   DockState,
   TickerContextMenuRequest,
   TickerContextMenuResult,
+  WatchlistContextMenuRequest,
+  WatchlistContextMenuResult,
 } from '../shared/ipc';
 
 const api = {
@@ -83,6 +85,8 @@ const api = {
   },
   showTickerContextMenu: (req: TickerContextMenuRequest) =>
     ipcRenderer.invoke(IPC.TICKER_CONTEXT_MENU, req) as Promise<TickerContextMenuResult>,
+  showWatchlistContextMenu: (req: WatchlistContextMenuRequest) =>
+    ipcRenderer.invoke(IPC.WATCHLIST_CONTEXT_MENU, req) as Promise<WatchlistContextMenuResult>,
   dockUiLog: (msg: string) => ipcRenderer.send(IPC.DOCK_UI_LOG, String(msg).slice(0, 500)),
   openLogFolder: () => ipcRenderer.invoke(IPC.APP_OPEN_LOG_FOLDER) as Promise<string | null>,
   onStateReload: (cb: () => void) => {

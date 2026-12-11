@@ -8,7 +8,8 @@ import {
   MEDIUM_DOCK_THRESHOLD,
 } from '../../shared/dockBounds';
 import { refreshLabel } from '../utils/format';
-import { scheduleRefresh } from '../services/marketService';
+import { scheduleRefresh, refreshQuotes } from '../services/marketService';
+import { MAX_WATCHLIST_NAME } from '../../shared/watchlistOps';
 
 const REFRESH_OPTIONS: RefreshInterval[] = [5, 10, 30, 60, 300, 900, 0];
 const DOCK_OPTIONS: { value: DockPosition; label: string }[] = [
@@ -25,6 +26,11 @@ export function SettingsPanel() {
   const update = useAppStore((s) => s.updateSettings);
   const watchlists = useAppStore((s) => s.watchlists);
   const createWatchlist = useAppStore((s) => s.createWatchlist);
+  const renameWatchlist = useAppStore((s) => s.renameWatchlist);
+  const deleteWatchlist = useAppStore((s) => s.deleteWatchlist);
+  const moveWatchlist = useAppStore((s) => s.moveWatchlist);
+  const activeWatchlistId = useAppStore((s) => s.activeWatchlistId);
+  const setActiveWatchlist = useAppStore((s) => s.setActiveWatchlist);
 
   return (
     <div className="side-panel settings-panel">
@@ -198,6 +204,66 @@ export function SettingsPanel() {
       <p className="hint">Binance public WebSocket for crypto mids; stocks still poll Yahoo.</p>
 
       <h4 style={{ margin: '12px 0 6px', fontSize: 12 }}>Watchlists</h4>
+      <div className="wl-manage">
+        {watchlists.map((w, i) => (
+          <div key={w.id} className={`wl-manage-row ${w.id === activeWatchlistId ? 'active' : ''}`}>
+            <input
+              type="text"
+              aria-label={`Name of ${w.name}`}
+              defaultValue={w.name}
+              key={w.name}
+              maxLength={MAX_WATCHLIST_NAME}
+              onBlur={(e) => {
+                if (e.target.value.trim() !== w.name) renameWatchlist(w.id, e.target.value);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+              }}
+            />
+            <span className="wl-count" title="Tickers">{w.tickers.length}</span>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Show this list"
+              disabled={w.id === activeWatchlistId}
+              onClick={() => {
+                setActiveWatchlist(w.id);
+                void refreshQuotes(true);
+              }}
+            >
+              ◉
+            </button>
+            <button type="button" className="icon-btn" title="Move up" disabled={i === 0} onClick={() => moveWatchlist(w.id, -1)}>↑</button>
+            <button
+              type="button"
+              className="icon-btn"
+              title="Move down"
+              disabled={i === watchlists.length - 1}
+              onClick={() => moveWatchlist(w.id, 1)}
+            >
+              ↓
+            </button>
+            <button
+              type="button"
+              className="icon-btn"
+              title={watchlists.length > 1 ? 'Delete list' : 'The last list cannot be deleted'}
+              disabled={watchlists.length <= 1}
+              onClick={() => {
+                if (w.tickers.length && !window.confirm(`Delete "${w.name}" and its ${w.tickers.length} ticker(s)?`)) return;
+                const wasActive = w.id === activeWatchlistId;
+                deleteWatchlist(w.id);
+                if (wasActive) void refreshQuotes(true);
+              }}
+            >
+              ×
+            </button>
+          </div>
+        ))}
+      </div>
+      <p className="hint">
+        Tabs: double-click to rename, right-click for more. Drag a ticker onto a tab to move it (Ctrl = copy).
+        Ctrl+1…9 or Ctrl+Tab switches lists.
+      </p>
       <div className="btn-row">
         <button type="button" className="btn" onClick={() => void window.marketOverlay.exportWatchlists('json')}>
           Export JSON
@@ -211,7 +277,10 @@ export function SettingsPanel() {
         <button type="button" className="btn ghost" onClick={() => void window.marketOverlay.importWatchlists('replace')}>
           Import replace…
         </button>
-        <button type="button" className="btn ghost" onClick={() => createWatchlist(`List ${watchlists.length + 1}`)}>
+        <button type="button" className="btn ghost" onClick={() => {
+          createWatchlist();
+          void refreshQuotes(true);
+        }}>
           New list
         </button>
       </div>

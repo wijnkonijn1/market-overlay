@@ -7,6 +7,10 @@ import { refreshQuotes } from '../services/marketService';
 export function AddTickerModal() {
   const setPanel = useAppStore((s) => s.setPanel);
   const addTicker = useAppStore((s) => s.addTicker);
+  const watchlists = useAppStore((s) => s.watchlists);
+  const activeId = useAppStore((s) => s.activeWatchlistId);
+  const setActive = useAppStore((s) => s.setActiveWatchlist);
+  const [targetId, setTargetId] = useState(activeId);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<SearchResult[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,7 +34,9 @@ export function AddTickerModal() {
       name: r.name,
       type: r.type,
       exchange: r.exchange,
-    });
+    }, targetId);
+    // Show the list the ticker went into.
+    if (targetId !== activeId) setActive(targetId);
     setPanel('none');
     void refreshQuotes(true);
   };
@@ -48,6 +54,16 @@ export function AddTickerModal() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        {watchlists.length > 1 && (
+          <label className="setting row add-target">
+            <span>Add to</span>
+            <select aria-label="Target watchlist" value={targetId} onChange={(e) => setTargetId(e.target.value)}>
+              {watchlists.map((w) => (
+                <option key={w.id} value={w.id}>{w.name}</option>
+              ))}
+            </select>
+          </label>
+        )}
         {loading && <div className="hint">Searching…</div>}
         <div>
           {results.map((r) => (

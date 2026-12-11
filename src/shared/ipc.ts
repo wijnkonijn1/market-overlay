@@ -21,6 +21,7 @@ export const IPC = {
   APP_OPEN_LOG_FOLDER: 'app:openLogFolder',
   DOCK_UI_LOG: 'dock:uiLog',
   TICKER_CONTEXT_MENU: 'ticker:contextMenu',
+  WATCHLIST_CONTEXT_MENU: 'watchlist:contextMenu',
 
   STORE_GET: 'store:get',
   STORE_SET: 'store:set',
@@ -105,10 +106,28 @@ export interface TickerContextMenuRequest {
   decimals?: number | null;
   /** Label for the automatic value, e.g. "4" or "2–6". */
   autoLabel: string;
+  /** Other watchlists, for the "Move to" / "Copy to" submenus. */
+  otherLists?: Array<{ id: string; name: string; has: boolean }>;
 }
 
 export type TickerContextMenuResult =
   | { action: 'decimals'; decimals: number | null }
   | { action: 'remove' }
   | { action: 'details' }
+  | { action: 'move' | 'copy'; targetId: string }
+  | { action: 'move-new' }
+  | null;
+
+export interface WatchlistContextMenuRequest {
+  id: string;
+  name: string;
+  tickerCount: number;
+  canMoveLeft: boolean;
+  canMoveRight: boolean;
+  canDelete: boolean;
+}
+
+/** 'delete' is only returned after the user confirmed it. */
+export type WatchlistContextMenuResult =
+  | { action: 'rename' | 'left' | 'right' | 'delete' | 'new' }
   | null;

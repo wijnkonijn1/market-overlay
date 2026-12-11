@@ -3,6 +3,8 @@ import { useAppStore } from './store/appStore';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AddTickerModal } from './components/AddTickerModal';
 import { DockResizeHandle } from './components/DockResizeHandle';
+import { WatchlistTabs, TICKER_DRAG_TYPE } from './components/WatchlistTabs';
+import { adjacentWatchlistId } from '../shared/watchlistOps';
 import {
   formatTickerPrice,
   formatTickerChange,
@@ -13,6 +15,8 @@ import {
 import { refreshQuotes, scheduleRefresh } from './services/marketService';
 import { dockRowDensity } from '../shared/dockBounds';
 import type { TickerItem, Quote } from '../shared/types';
+
+const ROW_HINT = 'Drag to reorder, or onto a tab to move (Ctrl = copy)\nRight-click: decimals / move / copy / remove';
 
 /** Row tooltip for a quote with an extended-hours trade. */
 function extendedTooltip(t: TickerItem, q: Quote): string {
@@ -48,6 +52,10 @@ export function App() {
   const setCryptoStream = useAppStore((s) => s.setCryptoStream);
   const active = useAppStore((s) => s.activeWatchlist());
   const setTickerDecimals = useAppStore((s) => s.setTickerDecimals);
+  const transferTicker = useAppStore((s) => s.transferTicker);
+  const reorderTicker = useAppStore((s) => s.reorderTicker);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dropIndex, setDropIndex] = useState<number | null>(null);
   const selectedTicker = active?.tickers.find((t) => t.symbol === selectedSymbol);
 
   // Native right-click menu per row: Decimals (Auto / 0–8), Details, Remove.
@@ -60,16 +68,27 @@ export function App() {
         displaySymbol: t.displaySymbol,
         decimals: t.decimals ?? null,
         autoLabel: autoDecimalsLabel(t.symbol, t.type, price),
+        otherLists: useAppStore
+          .getState()
+          .watchlists.filter((w) => w.id !== useAppStore.getState().activeWatchlistId)
+          .map((w) => ({ id: w.id, name: w.name, has: w.tickers.some((x) => x.symbol === t.symbol) })),
       });
       if (!res) return;
       if (res.action === 'decimals') setTickerDecimals(t.symbol, res.decimals ?? undefined);
       else if (res.action === 'remove') removeTicker(t.symbol);
+      else if (res.action === 'move' || res.action === 'copy') transferTicker(t.symbol, res.targetId, res.action);
+      else if (res.action === 'move-new') {
+        // New list next to the current one; stay here and let the user name it.
+        const id = useAppStore.getState().createWatchlist(undefined, { activate: false });
+        transferTicker(t.symbol, id, 'move');
+        useAppStore.getState().setRenamingWatchlist(id);
+      }
       else if (res.action === 'details') {
         setSelectedSymbol(t.symbol);
         setPanel('detail');
       }
     },
-    [setTickerDecimals, removeTicker, setSelectedSymbol, setPanel]
+    [setTickerDecimals, removeTicker, setSelectedSymbol, setPanel, transferTicker]
   );
 
   const density = useMemo(
@@ -133,6 +152,46 @@ export function App() {
       unsubDock?.();
       unsubReload();
     };
+  }, []);
+
+  // A row dropped on a tab is removed from this list before its dragend fires,
+  // so also clear the drag state on any drop and whenever the list changes.
+  useEffect(() => {
+    const reset = () => {
+      setDragIndex(null);
+      setDropIndex(null);
+    };
+    window.addEventListener('drop', reset);
+    window.addEventListener('dragend', reset);
+    return () => {
+      window.removeEventListener('drop', reset);
+      window.removeEventListener('dragend', reset);
+    };
+  }, []);
+  useEffect(() => {
+    setDragIndex(null);
+    setDropIndex(null);
+  }, [activeWatchlistId]);
+
+  // Ctrl+1…9: n-th watchlist; Ctrl+Tab / Ctrl+Shift+Tab: next / previous.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const st = useAppStore.getState();
+      let id: string | undefined;
+      if (e.key === 'Tab') id = adjacentWatchlistId(st.watchlists, st.activeWatchlistId, e.shiftKey ? -1 : 1);
+      else if (/^[1-9]$/.test(e.key) && !e.shiftKey) id = st.watchlists[Number(e.key) - 1]?.id;
+      if (!id) return;
+      e.preventDefault();
+      if (id !== st.activeWatchlistId) {
+        st.setActiveWatchlist(id);
+        void refreshQuotes(true);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
   }, []);
 
   useEffect(() => {
@@ -214,20 +273,7 @@ export function App() {
         </div>
       )}
 
-      {!isCompact && (
-        <div className="tabs no-drag">
-          {watchlists.map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              className={`tab ${w.id === activeWatchlistId ? 'active' : ''}`}
-              onClick={() => setActiveWatchlist(w.id)}
-            >
-              {w.name}
-            </button>
-          ))}
-        </div>
-      )}
+      <WatchlistTabs />
 
       <div className="list">
         {!active?.tickers.length && (
@@ -235,7 +281,7 @@ export function App() {
             Empty watchlist. Press <kbd>Ctrl+K</kbd> to add tickers.
           </div>
         )}
-        {active?.tickers.map((t) => {
+        {active?.tickers.map((t, index) => {
           const q = quotes[t.symbol];
           const up = (q?.change ?? 0) >= 0;
           const ext = q?.extended;
@@ -243,9 +289,35 @@ export function App() {
           return (
             <div
               key={t.symbol}
-              className={rowClass}
+              className={`${rowClass}${dragIndex === index ? ' dragging' : ''}${
+                dropIndex === index && dragIndex !== null && dragIndex !== index
+                  ? dragIndex < index ? ' drop-after' : ' drop-before'
+                  : ''
+              }`}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData(TICKER_DRAG_TYPE, t.symbol);
+                e.dataTransfer.effectAllowed = 'copyMove';
+                setDragIndex(index);
+              }}
+              onDragEnd={() => {
+                setDragIndex(null);
+                setDropIndex(null);
+              }}
+              onDragOver={(e) => {
+                if (dragIndex === null) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (dropIndex !== index) setDropIndex(index);
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                if (dragIndex !== null && dragIndex !== index) reorderTicker(dragIndex, index);
+                setDragIndex(null);
+                setDropIndex(null);
+              }}
               onClick={() => setSelectedSymbol(t.symbol)}
-              title={extTitle ? `${extTitle}\nRight-click: decimals / details / remove` : 'Right-click: decimals / details / remove'}
+              title={extTitle ? `${extTitle}\n${ROW_HINT}` : ROW_HINT}
               onContextMenu={(e) => {
                 e.preventDefault();
                 void onRowContextMenu(t, q?.price ?? 0);

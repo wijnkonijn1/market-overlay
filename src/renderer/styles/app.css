@@ -51,6 +51,32 @@ html, body, #root { margin: 0; height: 100%; background: transparent; color: var
   padding: 3px 8px; border-radius: 999px; cursor: pointer; font-size: 11px; white-space: nowrap;
 }
 .tab.active { color: var(--text); border-color: var(--accent); background: rgba(45,212,191,0.12); }
+/* Watchlists (v1.3.0) */
+.tabs { scrollbar-width: thin; }
+.tabs::-webkit-scrollbar { height: 3px; }
+.tabs::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 2px; }
+.tab { flex: none; }
+.tab.drop { color: var(--text); border-style: dashed; border-color: var(--accent); background: rgba(45,212,191,0.22); }
+.tab-add { font-weight: 700; padding: 3px 9px; }
+.tab-input {
+  color: var(--text); border-color: var(--accent); background: rgba(0,0,0,0.3);
+  outline: none; font: inherit; font-size: 11px; cursor: text;
+}
+.app.density-compact .tabs, .app.density-medium .tabs { gap: 2px; padding: 3px 4px; }
+.app.density-compact .tab, .app.density-medium .tab { font-size: 10px; padding: 2px 6px; }
+.row.dragging { opacity: 0.4; }
+.row.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
+.row.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
+.wl-manage { display: flex; flex-direction: column; gap: 4px; margin-bottom: 4px; }
+.wl-manage-row { display: flex; align-items: center; gap: 4px; }
+.wl-manage-row input[type="text"] {
+  flex: 1; min-width: 0; padding: 4px 6px; border-radius: 5px; border: 1px solid var(--border);
+  background: rgba(0,0,0,0.25); color: var(--text); font-size: 12px;
+}
+.wl-manage-row.active input[type="text"] { border-color: var(--accent); }
+.wl-manage-row .icon-btn:disabled { opacity: 0.3; cursor: default; }
+.wl-count { font-size: 10px; color: var(--muted); min-width: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.add-target select { width: auto; max-width: 60%; }
 .list { flex: 1; overflow: auto; padding: 4px; }
 .row {
   display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center;
