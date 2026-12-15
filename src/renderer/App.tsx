@@ -139,9 +139,15 @@ export function App() {
     // Main applied a thickness (tray, shortcut, native resize, other UI): mirror it.
     const unsubDock = api.onDockChanged?.((dk) => {
       useAppStore.setState((s) =>
-        s.settings.dockThickness === dk.thickness
+        s.settings.dockThickness === dk.thickness && (!dk.position || s.settings.dockPosition === dk.position)
           ? s
-          : { settings: { ...s.settings, dockThickness: dk.thickness } }
+          : {
+              settings: {
+                ...s.settings,
+                dockThickness: dk.thickness,
+                ...(dk.position ? { dockPosition: dk.position } : {}),
+              },
+            }
       );
     });
     const unsubReload = api.onStateReload(() => {
@@ -180,6 +186,43 @@ export function App() {
     setDrag(null);
     setDropAt(null);
   }, [activeWatchlistId]);
+
+  // Docked: the title bar starts a dock drag (to another edge or floating)
+  // instead of a native window move.
+  const docked = settings.dockPosition !== 'floating';
+  const [dockDragging, setDockDragging] = useState(false);
+  const dockDragRef = React.useRef(false);
+  const endTitleDrag = useCallback((cancel: boolean) => {
+    if (!dockDragRef.current) return;
+    dockDragRef.current = false;
+    setDockDragging(false);
+    void window.marketOverlay?.dockDragEnd?.(cancel);
+  }, []);
+  const onTitlePointerDown = useCallback(
+    (e: React.PointerEvent<HTMLDivElement>) => {
+      if (!docked || e.button !== 0) return;
+      if ((e.target as HTMLElement).closest('button, select, input, .no-drag')) return;
+      e.preventDefault();
+      e.currentTarget.setPointerCapture(e.pointerId);
+      dockDragRef.current = true;
+      setDockDragging(true);
+      void window.marketOverlay?.dockDragStart?.().then((ok) => {
+        if (!ok && dockDragRef.current) {
+          dockDragRef.current = false;
+          setDockDragging(false);
+        }
+      });
+    },
+    [docked]
+  );
+  useEffect(() => {
+    if (!dockDragging) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') endTitleDrag(true);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [dockDragging, endTitleDrag]);
 
   // Ctrl+1…9: n-th watchlist; Ctrl+Tab / Ctrl+Shift+Tab: next / previous.
   useEffect(() => {
@@ -276,7 +319,13 @@ export function App() {
       data-density={density}
     >
       <DockResizeHandle />
-      <div className="titlebar">
+      <div
+        className={`titlebar${dockDragging ? ' dragging' : ''}`}
+        title={docked ? 'Drag to another screen edge, or to the middle to make it a floating window (Esc cancels)' : undefined}
+        onPointerDown={onTitlePointerDown}
+        onPointerUp={() => endTitleDrag(false)}
+        onLostPointerCapture={() => endTitleDrag(false)}
+      >
         <span>Market Overlay</span>
         {appVersion && <span className="badge" title="Installed version">v{appVersion}</span>}
         {updateStatus?.state === 'ready' && (

@@ -31,7 +31,11 @@ import {
   applyAlwaysOnTop,
   applyOpacity,
   getDisplayBoundsForWindow,
+  getFloatingSize,
+  floatingBoundsNear,
+  saveWindowState,
 } from './windowState';
+import { initDockDrag, startDockDrag, endDockDrag } from './dock/dockDrag';
 import { rebuildTrayMenu } from './tray';
 import { checkForUpdates, installUpdate } from './updater';
 import { applyDock, isApplyingDock, type DockApplyResult } from './dock/workAreaReserve';
@@ -114,6 +118,9 @@ export async function applyDockFromSettings(win?: BrowserWindow | null): Promise
     const result = await applyDock(target, displayBounds, position, thickness, reserve);
     if (seq !== dockApplySeq) return; // superseded while applying
     lastDockResult = result;
+    // Docked: the bar can't be moved natively (it would slide away and snap
+    // back); dragging the title bar goes through the dock drag instead.
+    if (!target.isDestroyed()) target.setMovable?.(position === 'floating');
     dockLog('applied', `${result.detail} bounds=${JSON.stringify(target.isDestroyed() ? null : target.getBounds())}`);
   };
   const next = dockApplyChain.then(run, run);
@@ -148,7 +155,38 @@ export function stepDockThickness(delta: number, source: string): Promise<number
   return requestDockThickness(cur + delta, source);
 }
 
+/** Undocked from a dock: back to the remembered floating size/place. */
+function restoreFloatingBounds(rect?: { x: number; y: number; width: number; height: number }): void {
+  const win = getMainWindow();
+  if (!win || win.isDestroyed()) return;
+  win.setBounds(rect ?? floatingBoundsNear(win.getBounds()));
+  saveWindowState(win);
+}
+
 export function registerIpcHandlers(): void {
+  initDockDrag({
+    getWindow: () => getMainWindow(),
+    getSettings: () => {
+      const s = persist.get('settings');
+      return { dockPosition: s.dockPosition ?? 'floating', dockThickness: s.dockThickness ?? DEFAULT_DOCK_THICKNESS };
+    },
+    getFloatingSize: () => getFloatingSize(),
+    applyDrop: async (t) => {
+      const win = getMainWindow();
+      if (!win || win.isDestroyed()) return;
+      const position: DockPosition = t.kind === 'edge' ? t.edge : 'floating';
+      // Edge on another display: move there first so the dock (and the
+      // AppBar) is computed for that display.
+      if (t.kind === 'edge') win.setBounds(t.rect);
+      persist.set('settings', { ...persist.get('settings'), dockPosition: position });
+      await applyDockFromSettings(win);
+      if (t.kind === 'floating') restoreFloatingBounds(t.rect);
+      send(IPC.EVENT_DOCK_CHANGED, { thickness: persist.get('settings').dockThickness, position });
+      rebuildTrayMenu();
+    },
+    log: (tag, m) => dockLog(tag, m),
+  });
+
   cryptoStream.setHandlers(
     (update: QuotePartialUpdate) => send(IPC.EVENT_QUOTE_UPDATE, update),
     (status: CryptoStreamStatus) => send(IPC.EVENT_CRYPTO_STREAM_STATUS, status)
@@ -290,10 +328,20 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC.DOCK_SET, async (_e, position: DockPosition) => {
     // Keep the stored thickness: deriving it from the (floating) window size
     // made the dock open at the floating width (420+).
+    const wasDocked = persist.get('settings').dockPosition !== 'floating';
     const settings = { ...persist.get('settings'), dockPosition: position };
     persist.set('settings', settings);
     await applyDockFromSettings();
+    if (position === 'floating' && wasDocked) restoreFloatingBounds();
+    // Keep the renderer (title bar drag mode, density) in sync whoever changed it.
+    send(IPC.EVENT_DOCK_CHANGED, { thickness: settings.dockThickness, position });
+    rebuildTrayMenu();
     return settings;
+  });
+  ipcMain.handle(IPC.DOCK_DRAG_START, () => startDockDrag());
+  ipcMain.handle(IPC.DOCK_DRAG_END, async (_e, cancel?: boolean) => {
+    const t = await endDockDrag(Boolean(cancel));
+    return t ? { kind: t.kind, edge: t.kind === 'edge' ? t.edge : null } : null;
   });
   ipcMain.handle(IPC.DOCK_GET, (): DockState => {
     const s = persist.get('settings');

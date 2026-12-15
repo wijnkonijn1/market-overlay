@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.0.0 — 2026-12-15
+
+New major version: Electron 31 → 45 and yahoo-finance2 v2 → v4 under the hood, plus drag-to-dock.
+
+### New
+- **Drag a docked bar to another edge, like the taskbar.** Grab the title bar of the docked bar:
+  - Drag it to the **left, right, top or bottom** edge (also on another monitor) and release: it docks there, keeping its thickness.
+  - Drag it to the **middle** and release: it becomes a floating window again, at its last floating size, under the mouse.
+  - A translucent **preview** shows where it will land. The bar itself stays put until you release.
+  - **Esc** cancels the drag.
+
+### Fixes
+- **Dragging a docked bar** no longer makes it slide along with the mouse and then snap back. A docked bar can no longer be moved natively; the title bar starts the dock drag above instead.
+- **Floating size is kept.** Undocking (by dragging or via Settings) restores the floating window's last size and place. Before, the docked bounds (full screen height) overwrote the floating size.
+
+### Under the hood
+- **Electron 31 → 45** (Chromium 156, Node.js 24). Electron 31 no longer got security updates. electron-builder 26 and electron-updater 6.8 come along.
+  - The Windows build check now expects the DLLs Electron 45 ships: `libEGL.dll` and `libGLESv2.dll` are gone and `dxcompiler.dll` was added.
+- **yahoo-finance2 v2 → v4**: v2 was no longer maintained and printed a warning. v4 uses a `new YahooFinance()` instance with notices turned off.
+  - Charts now ask for a start date instead of `range`. v4 doesn't accept `range`, and the library already rejected it before, so charts silently fell back to Yahoo direct (HTTP). The 1D chart shows the last trading day, including pre-market.
+
 ## 1.5.0 — 2026-12-11
 
 ### New

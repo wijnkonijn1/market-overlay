@@ -143,3 +143,23 @@ describe('CompositeProvider partial batch', () => {
     expect(quotes.map((q) => q.symbol).sort()).toEqual(['AAPL', 'MSFT']);
   });
 });
+
+import { chartPeriodStart, lastTradingDay } from '../src/main/market/YahooFinance2Provider';
+
+describe('yahoo-finance2 v4 charts (period1 instead of range)', () => {
+  it('requests enough calendar days for each timeframe', () => {
+    const now = Date.parse('2026-12-14T15:00:00Z'); // Monday
+    expect(chartPeriodStart('1D', now).toISOString()).toBe('2026-12-09T15:00:00.000Z');
+    expect(chartPeriodStart('5D', now).toISOString()).toBe('2026-12-06T15:00:00.000Z');
+  });
+  it('1D keeps only the last trading day (exchange time zone)', () => {
+    const pts = [
+      { date: Date.parse('2026-12-11T20:55:00Z'), close: 1 }, // Fri 15:55 ET
+      { date: Date.parse('2026-12-12T00:55:00Z'), close: 2 }, // Fri 19:55 ET (after hours)
+      { date: Date.parse('2026-12-14T09:00:00Z'), close: 3 }, // Mon 04:00 ET (pre-market)
+      { date: Date.parse('2026-12-14T15:00:00Z'), close: 4 }, // Mon 10:00 ET
+    ];
+    expect(lastTradingDay(pts, 'America/New_York').map((p) => p.close)).toEqual([3, 4]);
+    expect(lastTradingDay([], 'America/New_York')).toEqual([]);
+  });
+});

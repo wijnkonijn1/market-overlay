@@ -47,6 +47,8 @@ export const IPC = {
   DOCK_GET: 'dock:get',
   DOCK_RESERVE: 'dock:reserve',
   DOCK_SET_THICKNESS: 'dock:setThickness',
+  DOCK_DRAG_START: 'dock:dragStart',
+  DOCK_DRAG_END: 'dock:dragEnd',
 
   EVENT_SHORTCUT: 'event:shortcut',
   EVENT_TRAY_ACTION: 'event:trayAction',

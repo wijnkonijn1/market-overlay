@@ -86,6 +86,10 @@ const api = {
     ipcRenderer.on(IPC.EVENT_DOCK_CHANGED, handler);
     return () => ipcRenderer.removeListener(IPC.EVENT_DOCK_CHANGED, handler);
   },
+  /** Press on the title bar of a docked bar: main follows the cursor. */
+  dockDragStart: () => ipcRenderer.invoke(IPC.DOCK_DRAG_START) as Promise<boolean>,
+  /** Release (cancel = Esc): main docks to the new edge or floats. */
+  dockDragEnd: (cancel = false) => ipcRenderer.invoke(IPC.DOCK_DRAG_END, cancel) as Promise<unknown>,
   showTickerContextMenu: (req: TickerContextMenuRequest) =>
     ipcRenderer.invoke(IPC.TICKER_CONTEXT_MENU, req) as Promise<TickerContextMenuResult>,
   testProvider: (mode: DataProvider, apiKey: string) =>

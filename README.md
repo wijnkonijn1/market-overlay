@@ -1,9 +1,9 @@
-# Market Overlay v1.5.0
+# Market Overlay v2.0.0
 
 Desktop always-on-top market data overlay for stocks, ETFs, indices, and crypto.
 
 ## Stack
-Electron · Vite · React · TypeScript · Zustand · electron-store · yahoo-finance2 · Vitest · electron-builder
+Electron 45 · Vite · React · TypeScript · Zustand · electron-store · yahoo-finance2 v4 · Vitest · electron-builder 26
 
 ## Quick start
 ```bash
@@ -40,6 +40,7 @@ npm run dist:win       # → release/ NSIS Setup + Portable (verifies ffmpeg.dll
 10. **Smart refresh**: every 5 min while all markets are closed, normal speed from the next session
 11. **Auto-update** from GitHub releases (installed Setup version)
 12. **All tab** (v1.5): every list on one tab, grouped per list with collapsible headers and totals
+13. **Drag-to-dock** (v2.0): drag a docked bar by its title bar to another screen edge, or to the middle to float (Esc cancels)
 
 ## Releases
 Publishing a GitHub release runs `.github/workflows/release.yml`: tests, Windows build, and uploads

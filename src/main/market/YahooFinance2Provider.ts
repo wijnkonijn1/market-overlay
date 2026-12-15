@@ -1,5 +1,7 @@
 /**
- * Primary Yahoo provider via yahoo-finance2 (dynamic ESM import).
+ * Primary Yahoo provider via yahoo-finance2 v4 (dynamic import).
+ * v3+ exports a class: one `new YahooFinance()` instance is shared. Charts take
+ * a start date (`period1`), not a `range`.
  */
 import type {
   SearchResult, Quote, SparklineData, Timeframe, MarketState, AssetType,
@@ -15,9 +17,14 @@ let yfPromise: Promise<any> | null = null;
 async function getYf(): Promise<any> {
   if (!yfPromise) {
     yfPromise = (async () => {
-      const mod = await import('yahoo-finance2');
-      return (mod as any).default ?? mod;
-    })();
+      const mod: any = await import('yahoo-finance2');
+      const YahooFinance = mod.default?.default ?? mod.default ?? mod;
+      // Informational notices (survey, historical() deprecation) don't apply here.
+      return new YahooFinance({ suppressNotices: ['yahooSurvey', 'ripHistorical'] });
+    })().catch((err) => {
+      yfPromise = null; // retry on the next call instead of caching the failure
+      throw err;
+    });
   }
   return yfPromise;
 }
@@ -46,6 +53,35 @@ const TIMEFRAME_CHART: Record<Timeframe, { range: string; interval: string }> = 
   '1Y': { range: '1y', interval: '1d' },
   '5Y': { range: '5y', interval: '1wk' },
 };
+
+const DAY = 24 * 60 * 60 * 1000;
+/** Calendar days to request per timeframe (covers weekends and holidays). */
+const PERIOD_DAYS: Record<Timeframe, number> = {
+  '1D': 5,
+  '5D': 8,
+  '1M': 31,
+  '3M': 92,
+  '6M': 183,
+  '1Y': 366,
+  '5Y': 5 * 366,
+};
+
+export function chartPeriodStart(timeframe: Timeframe, now = Date.now()): Date {
+  return new Date(now - PERIOD_DAYS[timeframe] * DAY);
+}
+
+/** Keep only the points of the last point's calendar day in the exchange's time zone. */
+export function lastTradingDay<T extends { date: number }>(points: T[], timeZone = 'America/New_York'): T[] {
+  if (!points.length) return points;
+  let fmt: Intl.DateTimeFormat;
+  try {
+    fmt = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+  } catch {
+    fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' });
+  }
+  const day = fmt.format(new Date(points[points.length - 1].date));
+  return points.filter((p) => fmt.format(new Date(p.date)) === day);
+}
 
 function rethrowAuth(err: unknown): never {
   const classified = classifyYahooFailure(err);
@@ -177,17 +213,19 @@ export class YahooFinance2Provider implements MarketDataProvider {
     try {
       const yf = await getYf();
       const result = await yf.chart(sym, {
-        interval: cfg.interval,
-        range: cfg.range,
+        period1: chartPeriodStart(timeframe),
+        interval: cfg.interval as any,
         includePrePost: timeframe === '1D' || timeframe === '5D',
       });
       const quotes = result?.quotes ?? [];
-      const points = quotes
+      let points = quotes
         .filter((p: any) => p?.close != null && !Number.isNaN(Number(p.close)))
         .map((p: any) => ({
           date: p.date instanceof Date ? p.date.getTime() : Number(p.date),
           close: Number(p.close),
         }));
+      // 1D = the last trading day only (period1 reaches back over weekends).
+      if (timeframe === '1D') points = lastTradingDay(points, result?.meta?.exchangeTimezoneName);
       if (!points.length) return null;
       return { symbol: sym, timeframe, points };
     } catch (err) {

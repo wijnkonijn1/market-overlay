@@ -306,3 +306,7 @@ body.dock-resizing .app[data-dock="bottom"] { cursor: ns-resize; }
 .app.density-compact .group-header, .app.density-medium .group-header { padding: 3px 4px; gap: 4px; font-size: 10px; }
 .app.density-compact .list-all .row, .app.density-medium .list-all .row { margin-left: 0; }
 button.sort-select { cursor: pointer; }
+
+/* Docked: no native window move; the title bar starts a dock drag (v2.0.0). */
+.app:not([data-dock="floating"]) .titlebar { -webkit-app-region: no-drag; cursor: grab; }
+.app:not([data-dock="floating"]) .titlebar.dragging { cursor: grabbing; }

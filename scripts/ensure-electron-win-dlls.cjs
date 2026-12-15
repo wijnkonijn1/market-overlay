@@ -11,14 +11,24 @@
 const fs = require('fs');
 const path = require('path');
 
-const REQUIRED_WIN_DLLS = [
-  'ffmpeg.dll',
-  'd3dcompiler_47.dll',
-  'libEGL.dll',
-  'libGLESv2.dll',
-  'vk_swiftshader.dll',
-  'vulkan-1.dll',
-];
+/** Major version of the Electron we package (node_modules/electron). */
+function electronMajor() {
+  try {
+    return Number(require('electron/package.json').version.split('.')[0]) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * DLLs Electron ships next to the exe on Windows. The set depends on the
+ * Electron version: from Electron 45 ANGLE (libEGL/libGLESv2) is no longer a
+ * separate DLL and dxcompiler.dll was added (checked against 45.7.0).
+ */
+const REQUIRED_WIN_DLLS =
+  electronMajor() >= 45
+    ? ['ffmpeg.dll', 'd3dcompiler_47.dll', 'dxcompiler.dll', 'vk_swiftshader.dll', 'vulkan-1.dll']
+    : ['ffmpeg.dll', 'd3dcompiler_47.dll', 'libEGL.dll', 'libGLESv2.dll', 'vk_swiftshader.dll', 'vulkan-1.dll'];
 
 function listMissing(appOutDir) {
   return REQUIRED_WIN_DLLS.filter((name) => {
